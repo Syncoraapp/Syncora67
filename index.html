@@ -83,17 +83,18 @@ body.nov .vid{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidde
 .pl iframe#yf{width:160%;height:160%;transform:scale(.625);transform-origin:0 0}
 .pl:fullscreen iframe#yf{height:160vh}
 #mCreate label:has([name=rt]){display:none}#rn{margin-bottom:8px}
-.rc{position:relative;height:200px;border-radius:18px;border:1px solid var(--b);background:linear-gradient(135deg,#2a1650,#0d0d14) center/cover;margin:10px 0;padding:12px;cursor:pointer;color:#fff;text-shadow:0 1px 4px #000}
+.rc{position:relative;height:154px;border-radius:18px;border:1px solid var(--b);background:linear-gradient(135deg,#2a1650,#0d0d14) center/cover;margin:10px 0;padding:12px;cursor:pointer;color:#fff;text-shadow:0 1px 4px #000}
 .rc .h{display:flex;align-items:center;gap:10px}.rc .av{flex:none}.rc button{position:absolute;right:10px;bottom:10px;padding:3px 10px;font-size:12px;background:#000b}
 #home .hero{text-align:center}button.p.big{display:block;margin:18px auto 6px;padding:15px 42px;font-size:18px;border-radius:16px}
 .ben{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px auto;max-width:440px;padding:12px;border-radius:18px;border:1px solid var(--b);background:linear-gradient(135deg,#2a1650,#12121a);color:#fff}
 .ben div{display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px}#mine{max-width:520px;margin:0 auto}
-#home .grid .card{padding-top:12px;padding-bottom:12px}#home .grid .card h3{margin:6px 0}
+#home .grid{gap:8px}#home .grid .card{display:block;min-height:0;height:auto;padding:8px 14px}#home .grid .card i{display:none}#home .grid .card h3{margin:0 0 2px;font-size:15px}#home .grid .card .note{font-size:12px}
 </style><link rel="preconnect" href="https://iugikkwzzrmdaotiluxp.supabase.co"><link rel="preconnect" href="https://www.youtube.com"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
 <body><div id="pbg"><div class="img"></div><div class="vig"></div></div>
 <nav><a class="logo" href="#home">SYNC<b>ORA</b></a><div><a href="#home">Home</a><a href="#premium">Pro</a></div></nav>
 
+<div class="bg" id="mName"><div class="mod"><h3>Edit names</h3><p class="note">Your name</p><input id="nn" maxlength="24"><div id="nrw"><p class="note">Room name</p><input id="nr" maxlength="40"></div><br><button class="p" onclick="saveNames()">Save</button> <button onclick="closeM()">Cancel</button></div></div>
 <div class="bg" id="mKeep"><div class="mod"><b>Keep this room?</b><p class="note">Sign in with Google to keep it as a group chat on your home page.</p><button class="p" onclick="signIn()">Sign in with Google</button> <button class="d" onclick="leaveFully()">Leave room</button> <button onclick="closeM()">Stay</button></div></div>
 <main class="pg" id="home">
  <div class="hero"><h1>Your friends. Your videos. <span>One room.</span></h1>
@@ -137,7 +138,7 @@ body.nov .vid{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidde
 <div class="bg" id="mReq"><div class="mod"><h3>Waiting to join</h3><div id="rl"></div><button onclick="closeM()">Close</button></div></div>
 <div class="bg" id="mPart"><div class="mod"><h3 id="pn"></h3><div id="pa"></div><br><button onclick="closeM()">Close</button></div></div>
 <div class="bg" id="mInv"><div class="mod"><h3>Invite</h3><input id="il" readonly><p class="note" id="invn"></p><button class="p" onclick="navigator.clipboard.writeText(il.value);toast('Link copied')">Copy link</button> <button id="regb" onclick="regen()">Regenerate</button> <button onclick="closeM()">Close</button></div></div>
-<div class="bg" id="mSet"><div class="mod"><h3>Room settings</h3><p class="note" id="sinfo"></p><div class="row">Time left<b id="tl"></b></div>
+<div class="bg" id="mSet"><div class="mod"><h3>Room settings</h3><p class="note" id="sinfo"></p><div class="row" style="display:none">Time left<b id="tl"></b></div><button onclick="openName()">✏️ Edit names</button>
  <b>Privacy &amp; Access</b><div class="row">Host approval<input type="checkbox" id="o_ha" style="width:auto" onchange="setOpt('host_approval',this.checked)"></div><div class="row">Allow members to invite<input type="checkbox" id="o_mi" style="width:auto" onchange="setOpt('allow_member_invite',this.checked)"></div><div class="row">Lock room<input type="checkbox" id="o_lk" style="width:auto" onchange="setOpt('locked',this.checked)"></div><div class="row">Capacity<b id="cap"></b></div><div class="row" id="regb2"><button onclick="regen()">Regenerate invitation link</button></div>
  <b>Video Settings</b><div class="row">Synchronized playback<input type="checkbox" checked disabled style="width:auto"></div><div class="row">Host-only controls<input type="checkbox" checked disabled style="width:auto"></div>
  <b>Voice Settings</b><p class="note" style="margin:4px 0">Live voice chat. Tap the mic button to talk.</p>
@@ -195,7 +196,7 @@ async function createRoom(){const n=$('cn').value.trim(),t='free',rn=$('rn').val
 /* ===== room lifecycle ===== */
 async function startRoom(mine){me=mine;try{await loadAll()}catch(e){return fail(e.message)}
  if(R.ended)return fail('This room has ended');if(new Date(R.expires_at)<new Date(srvNow()))return fail('This room has expired');
- document.querySelectorAll('.pg').forEach(x=>x.classList.remove('on'));buildUI();sb.rpc('get_room_look',{p_room:rid}).then(({data})=>{if(!data||!R)return;if(data.name)$('rt').textContent=data.name;R.bg=data.bg;applyBg()});subscribe();voiceJoin().catch(()=>{});
+ document.querySelectorAll('.pg').forEach(x=>x.classList.remove('on'));buildUI();look={};loadLook();subscribe();voiceJoin().catch(()=>{});
  pollT=setInterval(refresh,5000);cdT=setInterval(tickCd,1000);hbT=setInterval(()=>{if(isHost()&&pb&&live&&ytS===1&&Date.now()-lastApplied>6000)sendPb(true,ytT)},7000);tickCd()
  if(pb&&pb.video_id)applyPb()}
 async function loadAll(){const [r,p,m,q,b]=await Promise.all([sb.from('rooms').select('*').eq('id',rid).single(),
@@ -206,7 +207,7 @@ async function loadAll(){const [r,p,m,q,b]=await Promise.all([sb.from('rooms').s
  if(r.error)throw new Error(r.error.message);R=r.data;parts=p.data||[];queue=q.data||[];pb=b.data;const mm=parts.find(x=>x.id===me.id);if(mm)me=mm;
  $('msgs').innerHTML='';seen=new Set();lastId=0;(m.data||[]).reverse().forEach(addMsgRow)}
 function buildUI(){const pro=R.type==='pro';document.body.classList.toggle('pro',pro);document.body.classList.add('inroom');$('room').classList.add('on');$('room').classList.toggle('pro',pro);
- $('rt').textContent=pro?'Pro Room':'Free Room';applyBg();lw=0;vvFit();const m=isMgr();
+ $('rt').textContent=look.name||(pro?'Pro Room':'Free Room');applyBg();lw=0;vvFit();const m=isMgr();
  $('hostbar').style.display=m?'':'none';$('guestbar').style.display=m?'none':'';$('qadd').style.display=m?'':'none';$('sk').disabled=!m;$('pp1').style.display=m?'':'none';$('endb').style.display=isHost()?'':'none';
  panTab();setMicBtn(!!stream);drawP();drawQ()}
 function subscribe(){const f='room_id=eq.'+rid;ch=sb.channel('room-'+rid)
@@ -215,7 +216,7 @@ function subscribe(){const f='room_id=eq.'+rid;ch=sb.channel('room-'+rid)
  .on('postgres_changes',{event:'*',schema:'public',table:'playback',filter:f},e=>{if(e.new&&e.new.room_id){pb=e.new;applyPb()}})
  .on('postgres_changes',{event:'*',schema:'public',table:'queue_items',filter:f},()=>refreshQueue())
  .on('postgres_changes',{event:'UPDATE',schema:'public',table:'rooms',filter:'id=eq.'+rid},e=>{R=e.new;roomChanged()})
- .on('broadcast',{event:'chat'},()=>newMsgs()).on('broadcast',{event:'pb'},()=>newPb())
+ .on('broadcast',{event:'name'},()=>{loadLook();refresh()}).on('broadcast',{event:'chat'},()=>newMsgs()).on('broadcast',{event:'pb'},()=>newPb())
  .on('broadcast',{event:'img'},p=>addPhoto(p.payload))
  .on('broadcast',{event:'rx'},p=>{if(RX.includes(p.payload.r))fly(p.payload.r)}).subscribe()}
 async function refresh(){if(!R)return;try{const [r,b]=await Promise.all([sb.from('rooms').select('*').eq('id',rid).single(),sb.from('playback').select('*').eq('room_id',rid).maybeSingle()]);
@@ -320,6 +321,11 @@ async function setOpt(o,v){try{await rpc('set_room_option',{p_room:rid,p_option:
 async function openInv(){openM('mInv');$('il').value='';$('invn').textContent='';$('regb').style.display=isHost()?'':'none';
  try{const t=await rpc('get_invite_token',{p_room:rid});$('il').value=location.origin+location.pathname+'#room/'+rid+'?t='+t}catch(e){$('invn').textContent=e.message}}
 async function regen(){if(!isHost())return;try{await rpc('regenerate_invite',{p_room:rid});toast('New link created. The old link no longer works.');openInv()}catch(e){toast(e.message)}}
+let look={};
+async function loadLook(){const {data}=await sb.rpc('get_room_look',{p_room:rid});if(!data||!R)return;look=data;if(data.name)$('rt').textContent=data.name;applyBg()}
+function openName(){$('nn').value=me.name;$('nr').value=look.name||'';$('nrw').style.display=isHost()?'':'none';openM('mName')}
+async function saveNames(){const n=$('nn').value.trim(),r=$('nr').value.trim();if(!n)return toast('Enter your name');
+ try{await rpc('set_my_name',{p_room:rid,p_name:n});me.name=n;if(isHost()&&r)await rpc('set_room_look',{p_room:rid,p_name:r});closeM();await loadLook();refresh();ping_('name');toast('Saved')}catch(e){toast(e.message)}}
 async function signedIn(){const {data}=await sb.auth.getSession(),u=data.session&&data.session.user;return !!u&&!u.is_anonymous}
 async function leave(){if(!isHost()&&!(await signedIn()))return openM('mKeep');location.hash='home'}
 async function leaveFully(){try{await rpc('leave_room',{p_room:rid})}catch(e){}closeM();location.hash='home'}
@@ -353,8 +359,8 @@ async function toggleMic(){try{await voiceJoin();const on=!stream;await lk.local
 /* ===== profile picture and background (Pro rooms) ===== */
 function img2(f,max,sq,cb){const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{const c=document.createElement('canvas'),x=c.getContext('2d');if(sq){c.width=c.height=max;const s=Math.min(i.width,i.height);x.drawImage(i,(i.width-s)/2,(i.height-s)/2,s,s,0,0,max,max)}else{const k=Math.min(1,max/Math.max(i.width,i.height));c.width=i.width*k;c.height=i.height*k;x.drawImage(i,0,0,c.width,c.height)}cb(c.toDataURL('image/jpeg',.82))};i.onerror=()=>toast('Could not read that image');i.src=r.result};r.readAsDataURL(f)}
 const pro=()=>R&&R.type==='pro'||(toast('Pro Rooms only'),false);
-function applyBg(){const u=R&&R.type==='pro'?(jpg(R.bg)||ld('syncora.bg')):null;document.querySelector('#pbg .img').style.backgroundImage=u?`url("${u}")`:''}
-function setBg(f){if(!f||!pro())return;img2(f,900,0,u=>{sv('syncora.bg',u);if(isHost()){R.bg=u;rpc('set_room_look',{p_room:rid,p_bg:u}).catch(e=>toast(e.message))}applyBg();toast('Background updated')})}
+function applyBg(){const u=R&&R.type==='pro'?(jpg(look.bg)||ld('syncora.bg')):null;document.querySelector('#pbg .img').style.backgroundImage=u?`url("${u}")`:''}
+function setBg(f){if(!f||!pro())return;img2(f,900,0,u=>{sv('syncora.bg',u);if(isHost()){look.bg=u;rpc('set_room_look',{p_room:rid,p_bg:u}).catch(e=>toast(e.message))}applyBg();toast('Background updated')})}
 function resetBg(){if(!pro())return;try{localStorage.removeItem('syncora.bg')}catch(e){}applyBg();toast('Default background restored')}
 function setPfp(f){if(!f||!pro())return;img2(f,96,1,u=>rpc('set_avatar',{p_room:rid,p_data:u}).then(()=>{toast('Profile picture updated');refreshParts()}).catch(e=>toast(e.message)))}
 function rmPfp(){if(!pro())return;rpc('set_avatar',{p_room:rid,p_data:null}).then(()=>refreshParts()).catch(e=>toast(e.message))}
