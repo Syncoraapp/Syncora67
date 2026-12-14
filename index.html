@@ -295,7 +295,7 @@ async function upVideo(f){if(!f||!isMgr())return;if(f.size>200*1024*1024)return 
  const n=Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>(x%36).toString(36)).join(''),room=rid;
  let id='__r'+n;const d=await r2({room_id:room,id,size:f.size,type:f.type});
  if(!d){if(f.size>50*1024*1024)return toast('Cloudflare is not set up yet. Choose a video under 50 MB');id='__f'+n}
- local[id]=URL.createObjectURL(f);submitYT(id);toast('Playing now. Uploading for friends, keep this page open');
+ local[id]=URL.createObjectURL(f);curVid=id;lastApplied=Date.now();playYT(id,true);sendPb(true,0,id);toast('Playing now. Uploading for friends, keep this page open');
  if(d){const r=await fetch(d.put,{method:'PUT',headers:{'Content-Type':f.type},body:f}).catch(()=>null);if(!r||!r.ok)return toast('Upload failed. Try again.')}
  else{const {error}=await sb.storage.from('videos').upload(room+'/'+id,f,{contentType:f.type});if(error)return toast('Upload failed: '+error.message)}
  done[id]=1;if(rid===room){stopCast();if(ch)ch.send({type:'broadcast',event:'ready',payload:{id}});toast('Upload finished')}}
