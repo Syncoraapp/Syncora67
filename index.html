@@ -89,6 +89,7 @@ body.nov .vid{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidde
 .ben{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px auto;max-width:440px;padding:12px;border-radius:18px;border:1px solid var(--b);background:linear-gradient(135deg,#2a1650,#12121a);color:#fff}
 .ben div{display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px}#mine{max-width:520px;margin:0 auto}
 #home .grid{gap:8px}#home .grid .card{display:block;min-height:0;height:auto;padding:8px 14px}#home .grid .card i{display:none}#home .grid .card h3{margin:0 0 2px;font-size:15px}#home .grid .card .note{font-size:12px}
+.setup{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#000a;color:#fff;pointer-events:none;z-index:2}
 </style><link rel="preconnect" href="https://iugikkwzzrmdaotiluxp.supabase.co"><link rel="preconnect" href="https://www.youtube.com"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
 <body><div id="pbg"><div class="img"></div><div class="vig"></div></div>
@@ -110,7 +111,7 @@ body.nov .vid{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidde
  <div class="lf">
   <div class="vid"><div class="pl" id="pl"><div class="ph">The host pastes a YouTube link to start.</div></div>
    <div class="seek" id="seek" style="display:none"><button id="pp1" onclick="ytToggle()">▶</button><input type="range" id="sk" min="0" max="1000" value="0" oninput="ytSeek(this.value)"><span id="tm" class="note">0:00 / 0:00</span></div>
-   <div class="bar" id="hostbar"><input id="yu" placeholder="YouTube URL"><button class="p" onclick="loadYT()">Play</button><button onclick="vfile.click()" title="Play from gallery">📁</button><input type="file" id="vfile" accept="video/mp4,video/webm" hidden onchange="upVideo(this.files[0]);this.value=''"><button id="qbtn" onclick="openM('mQ')" title="Queue">☰</button><button onclick="cinema()" title="Cinema">⛶</button></div>
+   <div class="bar" id="hostbar"><input id="yu" placeholder="YouTube URL"><button class="p" onclick="loadYT()">Play</button><button onclick="vfile.click()" title="Play from gallery">📁</button><button onclick="openList()" title="Saved videos">🎞️</button><input type="file" id="vfile" accept="video/mp4,video/webm" hidden onchange="upVideo(this.files[0]);this.value=''"><button id="qbtn" onclick="openM('mQ')" title="Queue">☰</button><button onclick="cinema()" title="Cinema">⛶</button></div>
    <div class="bar" id="guestbar" style="display:none"><span class="note grow">Only the host controls playback.</span><button id="qbtn2" onclick="openM('mQ')">☰ Queue</button><button onclick="cinema()">⛶</button></div></div>
   <div class="roster" id="pp"></div>
   <div class="ctl"><button id="mic" onclick="toggleMic()"></button><button onclick="openInv()">Invite</button><button onclick="openSet()">⚙</button><button class="d" onclick="leave()">Leave</button></div>
@@ -264,7 +265,7 @@ function react(r){fly(r);if(ch)ch.send({type:'broadcast',event:'rx',payload:{r}}
 
 /* ===== video ===== */
 function ytId(u){u=String(u||'').trim();const m=u.match(/(?:[?&]v=|youtu\.be\/|\/embed\/|\/shorts\/|\/live\/|\/v\/|\/e\/)([\w-]{11})/);return m?m[1]:/^[\w-]{11}$/.test(u)?u:null}
-function playYT(id,auto){if(!id.startsWith('__'))stopCast();if(/^__[fr]/.test(id))return playFile(id,auto);lastS=null;endFired=false;heard=false;live=true;ytT=0;ytD=0;ytS=-1;seekUI(true);
+function playYT(id,auto){if(!id.startsWith('__'))stopCast();if(/^__[frc]/.test(id))return playFile(id,auto);lastS=null;endFired=false;heard=false;live=true;ytT=0;ytD=0;ytS=-1;seekUI(true);
  $('pl').innerHTML=`<iframe id="yf" sandbox="allow-scripts allow-same-origin allow-presentation" src="https://www.youtube.com/embed/${id}?enablejsapi=1&playsinline=1&controls=0&modestbranding=1&rel=0&iv_load_policy=3&fs=0&disablekb=1${auto?'&autoplay=1':''}&origin=${encodeURIComponent(location.origin)}" allow="autoplay;fullscreen;picture-in-picture" allowfullscreen></iframe>`;
  clearInterval(ping);const f=$('yf');let n=0;ping=setInterval(()=>{if(++n>14||heard){clearInterval(ping);if(!heard&&$('yf')===f)noYT();return}f.contentWindow&&f.contentWindow.postMessage(JSON.stringify({event:'listening',id:1}),'*')},700)}
 function yc(func,args){const v=$('vf');if(v){if(v.srcObject&&func!=='playVideo')return;if(func==='seekTo')v.currentTime=args[0];else if(func==='pauseVideo')v.pause();else v.play().catch(()=>{v.muted=true;v.play().then(()=>toast('Tap the video for sound')).catch(()=>{})});return}const f=$('yf');f&&f.contentWindow&&f.contentWindow.postMessage(JSON.stringify({event:'command',func,args:args||[]}),'*')}
@@ -279,11 +280,12 @@ function seekUI(show){const s=$('seek');if(show===true)s.style.display='flex';if
 function noYT(){const d=document.createElement('div');d.style.cssText='position:absolute;left:0;right:0;bottom:0;padding:8px 12px;background:#000c;color:#fff;font-size:12px;text-align:center;pointer-events:none';d.textContent='No signal from YouTube. If the video is blank or shows an error, YouTube is blocking it here.';$('pl').append(d);setTimeout(()=>d.remove(),9000)}
 function playFile(id,auto){clearInterval(ping);endFired=false;heard=true;live=true;ytT=0;ytD=0;ytS=-1;seekUI(true);
  const v=document.createElement('video');v.id='vf';v.dataset.id=id;stopCast();v.playsInline=true;v.preload='auto';
- if(local[id])v.src=local[id];else if(id.startsWith('__r'))r2({room_id:rid,id,view:true}).then(d=>{if(d)v.src=d.url;else toast('This video cannot be loaded')});else v.src=sb.storage.from('videos').getPublicUrl(rid+'/'+id).data.publicUrl;
+ if(local[id])v.src=local[id];else if(id.startsWith('__c'))loadPieces(v,id);else if(id.startsWith('__r'))r2({room_id:rid,id,view:true}).then(d=>{if(d)v.src=d.url;else toast('This video cannot be loaded')});else v.src=sb.storage.from('videos').getPublicUrl(rid+'/'+id).data.publicUrl;
  v.ontimeupdate=v.onplay=v.onpause=()=>{ytT=v.currentTime;ytD=v.duration||0;ytS=v.paused?2:1;seekUI()};
  v.onplaying=()=>{if(local[id]&&!done[id]&&!v.dataset.cast){v.dataset.cast=1;startCast(v,id)}};v.onloadedmetadata=()=>{if(v.srcObject)return;pendingSync=false;ytD=v.duration;if(pb&&pb.video_id===id)syncTo();else if(auto)yc('playVideo')};
  v.onended=()=>{if(!v.srcObject&&isMgr())ended()};v.onclick=()=>{if(v.muted)v.muted=false;else ytToggle()};let tries=0;v.onerror=()=>{if(local[id]||v.srcObject)return;if(++tries>150)return toast('This video cannot be played');v.dataset.wait=1;v.dataset.u=v.dataset.u||v.src.split('?')[0];showLive();setTimeout(()=>{if(v.isConnected&&v.dataset.wait&&!v.srcObject)v.src=v.dataset.u+'?t='+Date.now()},4000)};
- $('pl').innerHTML='';$('pl').append(v)}
+ if(id.startsWith('__c')&&!local[id]){const w=document.createElement('div');w.className='setup';w.textContent='Setting up movie…';
+  const on=()=>w.style.display='',off=()=>w.style.display='none';v.addEventListener('waiting',on);v.addEventListener('playing',off);v.addEventListener('canplay',off);v.onerror=()=>toast('This video cannot be played');$('pl').innerHTML='';$('pl').append(v,w)}else{$('pl').innerHTML='';$('pl').append(v)}}
 async function r2(body){const {data,error}=await sb.functions.invoke('r2-url',{body});return error?null:data}
 const local={},done={};let gv={},cast=[];
 function stopCast(){cast.forEach(t=>{if(lk)lk.localParticipant.unpublishTrack(t).catch(()=>{})});cast=[]}
@@ -291,14 +293,30 @@ async function startCast(v,id){try{await voiceJoin();if(!v.isConnected||done[id]
  for(const t of st.getTracks()){cast.push(t);await lk.localParticipant.publishTrack(t,{name:'gv',source:t.kind==='video'?'screen_share':'screen_share_audio'})}}catch(e){toast('Live streaming to friends failed. They can watch after the upload.')}}
 function showLive(){const v=$('vf'),t=Object.values(gv);if(!v||!v.dataset.wait||!t.length)return;v.srcObject=new MediaStream(t);v.play().catch(()=>{v.muted=true;v.play().then(()=>toast('Tap the video for sound')).catch(()=>{})})}
 function fileReady(id){const v=$('vf');if(!v||local[id]||v.dataset.id!==id||!v.dataset.u)return;v.srcObject=null;delete v.dataset.wait;v.src=v.dataset.u+'?t='+Date.now()}
-async function upVideo(f){if(!f||!isMgr())return;if(f.size>200*1024*1024)return toast('Choose a video under 200 MB');
- const n=Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>(x%36).toString(36)).join(''),room=rid;
- let id='__r'+n;const d=await r2({room_id:room,id,size:f.size,type:f.type});
- if(!d){if(f.size>50*1024*1024)return toast('Cloudflare is not set up yet. Choose a video under 50 MB');id='__f'+n}
- local[id]=URL.createObjectURL(f);curVid=id;lastApplied=Date.now();playYT(id,true);sendPb(true,0,id);toast('Playing now. Uploading for friends, keep this page open');
- if(d){const r=await fetch(d.put,{method:'PUT',headers:{'Content-Type':f.type},body:f}).catch(()=>null);if(!r||!r.ok)return toast('Upload failed. Try again.')}
- else{const {error}=await sb.storage.from('videos').upload(room+'/'+id,f,{contentType:f.type});if(error)return toast('Upload failed: '+error.message)}
- done[id]=1;if(rid===room){stopCast();if(ch)ch.send({type:'broadcast',event:'ready',payload:{id}});toast('Upload finished')}}
+const PIECE=2097152;
+const swReady='serviceWorker' in navigator?navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).catch(()=>null):Promise.resolve(null);
+setInterval(()=>{if(R&&sb)sb.rpc('touch_videos',{p_room:rid}).then(()=>{})},60000);
+async function videos(){const {data}=await sb.rpc('list_videos',{p_room:rid});return data||[]}
+async function loadPieces(v,id){const room=rid,ok=await swReady,x=(await videos()).find(y=>y.id===id);if(!v.isConnected)return;
+ if(!ok||!navigator.serviceWorker.controller)return toast('Refresh this page once to watch this video');if(!x)return toast('This video was deleted');
+ v.src=`__v/${room}/${id}?s=${x.size}&t=${encodeURIComponent(x.type)}`}
+function playNow(id){curVid=id;lastApplied=Date.now();playYT(id,true);sendPb(true,0,id)}
+async function upVideo(f){if(!f||!isMgr())return;if(!['video/mp4','video/webm'].includes(f.type))return toast('Choose an MP4 or WebM video');
+ if(f.size>500*1024*1024)return toast('For this trial, choose a video under 500 MB');
+ const room=rid,id='__c'+Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>(x%36).toString(36)).join(''),n=Math.ceil(f.size/PIECE);
+ try{await rpc('add_video',{p_room:room,p_id:id,p_name:f.name,p_size:f.size,p_type:f.type})}catch(e){return toast(e.message)}
+ local[id]=URL.createObjectURL(f);done[id]=1;
+ // start and end first: many videos keep their index at the end
+ const order=[...new Set([0,n-1,n-2,...Array.from({length:n},(_,i)=>i)])].filter(i=>i>=0);
+ let sent=0,shown=false;toast('Setting up movie…');
+ for(const i of order){let err;for(let k=0;k<4;k++){({error:err}=await sb.storage.from('videos').upload(`${room}/${id}/${i}`,f.slice(i*PIECE,(i+1)*PIECE,f.type),{contentType:f.type}));if(!err||/exists/i.test(err.message))break;await new Promise(r=>setTimeout(r,2000*(k+1)))}
+  if(err&&!/exists/i.test(err.message))return toast('Upload stopped: '+err.message);
+  sent++;if(!shown&&sent>=Math.min(4,n)&&rid===room){shown=true;playNow(id)}
+  if(sent%10===0&&sent<n)toast('Saving movie: '+Math.round(sent*100/n)+'%')}
+ toast('Movie saved')}
+async function openList(){let m=$('mList');if(!m){m=document.createElement('div');m.className='bg';m.id='mList';document.body.append(m)}
+ const list=await videos();m.innerHTML='<div class="mod"><h3>Saved videos</h3><div></div><button onclick="closeM()">Close</button></div>';const box=m.querySelector('.mod div');
+ if(!list.length)box.textContent='No videos saved yet.';list.forEach(x=>{const b=document.createElement('button');b.style.cssText='display:block;width:100%;margin:6px 0';b.textContent='▶ '+x.name;b.onclick=()=>{closeM();if(isMgr())playNow(x.id)};box.append(b)});openM('mList')}
 function sendPb(pl,pos,vid){const id=vid||curVid;if(!id)return;lastSent=Date.now();rpc('set_playback',{p_room:rid,p_video_id:id,p_playing:pl,p_position:Math.max(0,pos||0)}).then(()=>ping_('pb')).catch(e=>toast(e.message))}
 function target(){return pb.position_s+(pb.playing?(srvNow()-new Date(pb.updated_at).getTime())/1000:0)}
 function syncTo(){if(!pb||!pb.video_id)return;lastApplied=Date.now();yc('seekTo',[target(),true]);yc(pb.playing?'playVideo':'pauseVideo')}
