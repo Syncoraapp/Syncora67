@@ -216,7 +216,7 @@ function subscribe(){const f='room_id=eq.'+rid;ch=sb.channel('room-'+rid)
  .on('postgres_changes',{event:'*',schema:'public',table:'playback',filter:f},e=>{if(e.new&&e.new.room_id){pb=e.new;applyPb()}})
  .on('postgres_changes',{event:'*',schema:'public',table:'queue_items',filter:f},()=>refreshQueue())
  .on('postgres_changes',{event:'UPDATE',schema:'public',table:'rooms',filter:'id=eq.'+rid},e=>{R=e.new;roomChanged()})
- .on('broadcast',{event:'name'},()=>{loadLook();refresh()}).on('broadcast',{event:'chat'},()=>newMsgs()).on('broadcast',{event:'pb'},()=>newPb())
+ .on('broadcast',{event:'ready'},p=>fileReady(p.payload.id)).on('broadcast',{event:'name'},()=>{loadLook();refresh()}).on('broadcast',{event:'chat'},()=>newMsgs()).on('broadcast',{event:'pb'},()=>newPb())
  .on('broadcast',{event:'img'},p=>addPhoto(p.payload))
  .on('broadcast',{event:'rx'},p=>{if(RX.includes(p.payload.r))fly(p.payload.r)}).subscribe()}
 async function refresh(){if(!R)return;try{const [r,b]=await Promise.all([sb.from('rooms').select('*').eq('id',rid).single(),sb.from('playback').select('*').eq('room_id',rid).maybeSingle()]);
@@ -264,10 +264,10 @@ function react(r){fly(r);if(ch)ch.send({type:'broadcast',event:'rx',payload:{r}}
 
 /* ===== video ===== */
 function ytId(u){u=String(u||'').trim();const m=u.match(/(?:[?&]v=|youtu\.be\/|\/embed\/|\/shorts\/|\/live\/|\/v\/|\/e\/)([\w-]{11})/);return m?m[1]:/^[\w-]{11}$/.test(u)?u:null}
-function playYT(id,auto){if(/^__[fr]/.test(id))return playFile(id,auto);lastS=null;endFired=false;heard=false;live=true;ytT=0;ytD=0;ytS=-1;seekUI(true);
+function playYT(id,auto){if(!id.startsWith('__'))stopCast();if(/^__[fr]/.test(id))return playFile(id,auto);lastS=null;endFired=false;heard=false;live=true;ytT=0;ytD=0;ytS=-1;seekUI(true);
  $('pl').innerHTML=`<iframe id="yf" sandbox="allow-scripts allow-same-origin allow-presentation" src="https://www.youtube.com/embed/${id}?enablejsapi=1&playsinline=1&controls=0&modestbranding=1&rel=0&iv_load_policy=3&fs=0&disablekb=1${auto?'&autoplay=1':''}&origin=${encodeURIComponent(location.origin)}" allow="autoplay;fullscreen;picture-in-picture" allowfullscreen></iframe>`;
  clearInterval(ping);const f=$('yf');let n=0;ping=setInterval(()=>{if(++n>14||heard){clearInterval(ping);if(!heard&&$('yf')===f)noYT();return}f.contentWindow&&f.contentWindow.postMessage(JSON.stringify({event:'listening',id:1}),'*')},700)}
-function yc(func,args){const v=$('vf');if(v){if(func==='seekTo')v.currentTime=args[0];else if(func==='pauseVideo')v.pause();else v.play().catch(()=>{v.muted=true;v.play().then(()=>toast('Tap the video for sound')).catch(()=>{})});return}const f=$('yf');f&&f.contentWindow&&f.contentWindow.postMessage(JSON.stringify({event:'command',func,args:args||[]}),'*')}
+function yc(func,args){const v=$('vf');if(v){if(v.srcObject&&func!=='playVideo')return;if(func==='seekTo')v.currentTime=args[0];else if(func==='pauseVideo')v.pause();else v.play().catch(()=>{v.muted=true;v.play().then(()=>toast('Tap the video for sound')).catch(()=>{})});return}const f=$('yf');f&&f.contentWindow&&f.contentWindow.postMessage(JSON.stringify({event:'command',func,args:args||[]}),'*')}
 addEventListener('message',e=>{let hn;try{hn=new URL(e.origin).hostname}catch(_){return}if(!/(^|\.)youtube\.com$/.test(hn)||!me)return;let d;try{d=JSON.parse(e.data)}catch(_){return}heard=true;const i=d.info;if(!i||d.event!=='infoDelivery')return;
  if(i.currentTime!==undefined)ytT=i.currentTime;if(i.duration>0)ytD=i.duration;if(i.playerState!==undefined)ytS=i.playerState;seekUI();
  if(pendingSync){pendingSync=false;setTimeout(syncTo,500)}
@@ -278,19 +278,27 @@ const fmt=s=>{s=Math.max(0,s|0);return(s/60|0)+':'+String(s%60).padStart(2,'0')}
 function seekUI(show){const s=$('seek');if(show===true)s.style.display='flex';if(show===false)s.style.display='none';const sk=$('sk');if(document.activeElement!==sk)sk.value=ytD>0?Math.round(ytT/ytD*1000):0;$('tm').textContent=fmt(ytT)+' / '+fmt(ytD);$('pp1').textContent=ytS===1?'❚❚':'▶'}
 function noYT(){const d=document.createElement('div');d.style.cssText='position:absolute;left:0;right:0;bottom:0;padding:8px 12px;background:#000c;color:#fff;font-size:12px;text-align:center;pointer-events:none';d.textContent='No signal from YouTube. If the video is blank or shows an error, YouTube is blocking it here.';$('pl').append(d);setTimeout(()=>d.remove(),9000)}
 function playFile(id,auto){clearInterval(ping);endFired=false;heard=true;live=true;ytT=0;ytD=0;ytS=-1;seekUI(true);
- const v=document.createElement('video');v.id='vf';v.playsInline=true;v.preload='auto';
- if(id.startsWith('__r'))r2({room_id:rid,id,view:true}).then(d=>{if(d)v.src=d.url;else toast('This video cannot be loaded')});else v.src=sb.storage.from('videos').getPublicUrl(rid+'/'+id).data.publicUrl;
+ const v=document.createElement('video');v.id='vf';v.dataset.id=id;stopCast();v.playsInline=true;v.preload='auto';
+ if(local[id])v.src=local[id];else if(id.startsWith('__r'))r2({room_id:rid,id,view:true}).then(d=>{if(d)v.src=d.url;else toast('This video cannot be loaded')});else v.src=sb.storage.from('videos').getPublicUrl(rid+'/'+id).data.publicUrl;
  v.ontimeupdate=v.onplay=v.onpause=()=>{ytT=v.currentTime;ytD=v.duration||0;ytS=v.paused?2:1;seekUI()};
- v.onloadedmetadata=()=>{pendingSync=false;ytD=v.duration;if(pb&&pb.video_id===id)syncTo();else if(auto)yc('playVideo')};
- v.onended=()=>{if(isMgr())ended()};v.onclick=()=>{if(v.muted)v.muted=false;else ytToggle()};v.onerror=()=>toast('This video cannot be played');
+ v.onplaying=()=>{if(local[id]&&!done[id]&&!v.dataset.cast){v.dataset.cast=1;startCast(v,id)}};v.onloadedmetadata=()=>{if(v.srcObject)return;pendingSync=false;ytD=v.duration;if(pb&&pb.video_id===id)syncTo();else if(auto)yc('playVideo')};
+ v.onended=()=>{if(!v.srcObject&&isMgr())ended()};v.onclick=()=>{if(v.muted)v.muted=false;else ytToggle()};let tries=0;v.onerror=()=>{if(local[id]||v.srcObject)return;if(++tries>150)return toast('This video cannot be played');v.dataset.wait=1;v.dataset.u=v.dataset.u||v.src.split('?')[0];showLive();setTimeout(()=>{if(v.isConnected&&v.dataset.wait&&!v.srcObject)v.src=v.dataset.u+'?t='+Date.now()},4000)};
  $('pl').innerHTML='';$('pl').append(v)}
 async function r2(body){const {data,error}=await sb.functions.invoke('r2-url',{body});return error?null:data}
+const local={},done={};let gv={},cast=[];
+function stopCast(){cast.forEach(t=>{if(lk)lk.localParticipant.unpublishTrack(t).catch(()=>{})});cast=[]}
+async function startCast(v,id){try{await voiceJoin();if(!v.isConnected||done[id])return;stopCast();const st=v.captureStream?v.captureStream():v.mozCaptureStream();
+ for(const t of st.getTracks()){cast.push(t);await lk.localParticipant.publishTrack(t,{name:'gv',source:t.kind==='video'?'screen_share':'screen_share_audio'})}}catch(e){toast('Live streaming to friends failed. They can watch after the upload.')}}
+function showLive(){const v=$('vf'),t=Object.values(gv);if(!v||!v.dataset.wait||!t.length)return;v.srcObject=new MediaStream(t);v.play().catch(()=>{v.muted=true;v.play().then(()=>toast('Tap the video for sound')).catch(()=>{})})}
+function fileReady(id){const v=$('vf');if(!v||local[id]||v.dataset.id!==id||!v.dataset.u)return;v.srcObject=null;delete v.dataset.wait;v.src=v.dataset.u+'?t='+Date.now()}
 async function upVideo(f){if(!f||!isMgr())return;if(f.size>200*1024*1024)return toast('Choose a video under 200 MB');
- const n=Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>(x%36).toString(36)).join(''),room=rid;toast('Uploading video… keep this page open');
+ const n=Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>(x%36).toString(36)).join(''),room=rid;
  let id='__r'+n;const d=await r2({room_id:room,id,size:f.size,type:f.type});
+ if(!d){if(f.size>50*1024*1024)return toast('Cloudflare is not set up yet. Choose a video under 50 MB');id='__f'+n}
+ local[id]=URL.createObjectURL(f);submitYT(id);toast('Playing now. Uploading for friends, keep this page open');
  if(d){const r=await fetch(d.put,{method:'PUT',headers:{'Content-Type':f.type},body:f}).catch(()=>null);if(!r||!r.ok)return toast('Upload failed. Try again.')}
- else{if(f.size>50*1024*1024)return toast('Cloudflare is not set up yet. Choose a video under 50 MB');id='__f'+n;const {error}=await sb.storage.from('videos').upload(room+'/'+id,f,{contentType:f.type});if(error)return toast('Upload failed: '+error.message)}
- if(rid===room){toast('Video uploaded');submitYT(id)}}
+ else{const {error}=await sb.storage.from('videos').upload(room+'/'+id,f,{contentType:f.type});if(error)return toast('Upload failed: '+error.message)}
+ done[id]=1;if(rid===room){stopCast();if(ch)ch.send({type:'broadcast',event:'ready',payload:{id}});toast('Upload finished')}}
 function sendPb(pl,pos,vid){const id=vid||curVid;if(!id)return;lastSent=Date.now();rpc('set_playback',{p_room:rid,p_video_id:id,p_playing:pl,p_position:Math.max(0,pos||0)}).then(()=>ping_('pb')).catch(e=>toast(e.message))}
 function target(){return pb.position_s+(pb.playing?(srvNow()-new Date(pb.updated_at).getTime())/1000:0)}
 function syncTo(){if(!pb||!pb.video_id)return;lastApplied=Date.now();yc('seekTo',[target(),true]);yc(pb.playing?'playVideo':'pauseVideo')}
@@ -349,7 +357,7 @@ function setMicBtn(on){$('mic').innerHTML=micSvg(on,18)+' '+(on?'Mic on':'Mic of
 let lk=null,lkJ=null,spk=new Set();
 function voiceLeave(){if(lk)lk.disconnect();lk=null;lkJ=null;stream=null;spk=new Set();document.querySelectorAll('.lka').forEach(e=>e.remove())}
 function voiceJoin(){if(lkJ)return lkJ;let r;
- const wire=()=>{r=new window.LivekitClient.Room();lk=r;r.on('trackSubscribed',t=>{if(t.kind==='audio'){const e=t.attach();e.className='lka';document.body.append(e)}}).on('trackUnsubscribed',t=>t.detach().forEach(e=>e.remove()))
+ const wire=()=>{r=new window.LivekitClient.Room();lk=r;r.on('trackSubscribed',(t,pub)=>{if(pub.trackName==='gv'){gv[t.sid]=t.mediaStreamTrack;showLive();return}if(t.kind==='audio'){const e=t.attach();e.className='lka';document.body.append(e)}}).on('trackUnsubscribed',t=>{delete gv[t.sid];t.detach().forEach(e=>e.remove())})
  .on('activeSpeakersChanged',a=>{spk=new Set(a.map(p=>p.identity));drawP()}).on('disconnected',()=>{if(lk===r){voiceLeave();if(R){setMicBtn(false);drawP()}}})};
  lkJ=(async()=>{if(!window.LivekitClient)await new Promise((ok,no)=>{const e=document.createElement('script');e.src='https://cdn.jsdelivr.net/npm/livekit-client@2.5.7/dist/livekit-client.umd.js';e.onload=ok;e.onerror=no;document.head.append(e)});if(!R)throw new Error('Left the room');wire();const {data,error}=await sb.functions.invoke('livekit-token',{body:{room_id:rid}});if(error||!data||!data.token)throw new Error('Voice chat is not set up yet');await r.connect(data.url,data.token);if(lk!==r){r.disconnect();throw new Error('Left the room')}})();
  lkJ.catch(()=>{if(!r||lk===r){lk=null;lkJ=null}});return lkJ}
