@@ -113,7 +113,7 @@ body.nov .vid{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidde
  <button class="vtog" id="vtog" onclick="togV()" title="Hide video">‹</button>
  <div class="lf">
   <div class="vid"><div class="pl" id="pl"><div class="ph">The host pastes a YouTube link to start.</div></div>
-   <div class="seek" id="seek" style="display:none"><button id="pp1" onclick="ytToggle()">▶</button><input type="range" id="sk" min="0" max="1000" value="0" oninput="ytSeek(this.value)"><span id="tm" class="note">0:00 / 0:00</span></div>
+   <div class="seek" id="seek" style="display:none"><button id="pp1" onclick="ytToggle()">▶</button><input type="range" id="sk" min="0" max="1000" value="0" oninput="seekDrag=true;$('tm').textContent=fmt(this.value/1000*ytD)+' / '+fmt(ytD)" onchange="seekDrag=false;ytSeek(this.value)"><span id="tm" class="note">0:00 / 0:00</span></div>
    <div class="bar" id="hostbar"><input id="yu" placeholder="YouTube URL"><button class="p" onclick="loadYT()">Play</button><button onclick="vfile.click()" title="Play from gallery">📁</button><input type="file" id="vfile" accept="video/mp4,video/webm" hidden onchange="upVideo(this.files[0]);this.value=''"><button id="qbtn" onclick="openList()" title="Playlist">☰</button><button onclick="cinema()" title="Cinema">⛶</button></div>
    <div class="bar" id="guestbar" style="display:none"><span class="note grow">Only the host controls playback.</span><button id="qbtn2" onclick="openList()">☰ Playlist</button><button onclick="cinema()">⛶</button></div></div>
   <div class="roster" id="pp"></div>
@@ -220,7 +220,7 @@ function subscribe(){const f='room_id=eq.'+rid;ch=sb.channel('room-'+rid)
  .on('postgres_changes',{event:'*',schema:'public',table:'playback',filter:f},e=>{if(e.new&&e.new.room_id){pb=e.new;applyPb()}})
  .on('postgres_changes',{event:'*',schema:'public',table:'queue_items',filter:f},()=>refreshQueue())
  .on('postgres_changes',{event:'UPDATE',schema:'public',table:'rooms',filter:'id=eq.'+rid},e=>{R=e.new;roomChanged()})
- .on('broadcast',{event:'ready'},p=>fileReady(p.payload.id)).on('broadcast',{event:'list'},()=>loadList()).on('broadcast',{event:'name'},()=>{loadLook();refresh()}).on('broadcast',{event:'chat'},()=>newMsgs()).on('broadcast',{event:'pb'},()=>newPb())
+ .on('broadcast',{event:'ready'},p=>fileReady(p.payload.id)).on('broadcast',{event:'tick'},p=>onTick(p.payload)).on('broadcast',{event:'list'},()=>loadList()).on('broadcast',{event:'name'},()=>{loadLook();refresh()}).on('broadcast',{event:'chat'},()=>newMsgs()).on('broadcast',{event:'pb'},()=>newPb())
  .on('broadcast',{event:'img'},p=>addPhoto(p.payload))
  .on('broadcast',{event:'rx'},p=>{if(RX.includes(p.payload.r))fly(p.payload.r)}).subscribe()}
 async function refresh(){if(!R)return;try{const [r,b]=await Promise.all([sb.from('rooms').select('*').eq('id',rid).single(),sb.from('playback').select('*').eq('room_id',rid).maybeSingle()]);
@@ -279,7 +279,7 @@ addEventListener('message',e=>{let hn;try{hn=new URL(e.origin).hostname}catch(_)
  if(ps!==undefined&&ps!==lastS){lastS=ps;if((ps===1||ps===2)&&Date.now()-lastApplied>3500&&Date.now()-lastSent>1500)sendPb(ps===1,ytT);if(ps===0)ended()}
  if(i.currentTime>0&&i.duration>0&&i.currentTime>=i.duration-.4&&lastS===1)ended()});
 const fmt=s=>{s=Math.max(0,s|0);return(s/60|0)+':'+String(s%60).padStart(2,'0')};
-function seekUI(show){const s=$('seek');if(show===true)s.style.display='flex';if(show===false)s.style.display='none';const sk=$('sk');if(document.activeElement!==sk)sk.value=ytD>0?Math.round(ytT/ytD*1000):0;$('tm').textContent=fmt(ytT)+' / '+fmt(ytD);$('pp1').textContent=ytS===1?'❚❚':'▶'}
+function seekUI(show){const s=$('seek');if(show===true)s.style.display='flex';if(show===false)s.style.display='none';const sk=$('sk');if(seekDrag)return;sk.value=ytD>0?Math.round(ytT/ytD*1000):0;$('tm').textContent=fmt(ytT)+' / '+fmt(ytD);$('pp1').textContent=ytS===1?'❚❚':'▶'}
 function noYT(){const d=document.createElement('div');d.style.cssText='position:absolute;left:0;right:0;bottom:0;padding:8px 12px;background:#000c;color:#fff;font-size:12px;text-align:center;pointer-events:none';d.textContent='No signal from YouTube. If the video is blank or shows an error, YouTube is blocking it here.';$('pl').append(d);setTimeout(()=>d.remove(),9000)}
 function playFile(id,auto){clearInterval(ping);endFired=false;heard=true;live=true;ytT=0;ytD=0;ytS=-1;seekUI(true);
  const v=document.createElement('video');v.id='vf';v.dataset.id=id;stopCast();v.playsInline=true;v.preload='auto';
@@ -287,8 +287,8 @@ function playFile(id,auto){clearInterval(ping);endFired=false;heard=true;live=tr
  v.ontimeupdate=v.onplay=v.onpause=()=>{ytT=v.currentTime;ytD=v.duration||0;ytS=v.paused?2:1;seekUI()};
  v.onplaying=()=>{if(local[id]&&!done[id]&&!v.dataset.cast){v.dataset.cast=1;startCast(v,id)}};v.onloadedmetadata=()=>{if(v.srcObject)return;pendingSync=false;ytD=v.duration;if(pb&&pb.video_id===id)syncTo();else if(auto)yc('playVideo')};
  v.onended=()=>{if(!v.srcObject&&isMgr())ended()};v.onclick=()=>{if(v.muted)v.muted=false;else ytToggle()};let tries=0;v.onerror=()=>{if(local[id]||v.srcObject)return;if(++tries>150)return toast('This video cannot be played');v.dataset.wait=1;v.dataset.u=v.dataset.u||v.src.split('?')[0];showLive();setTimeout(()=>{if(v.isConnected&&v.dataset.wait&&!v.srcObject)v.src=v.dataset.u+'?t='+Date.now()},4000)};
- if(id.startsWith('__c')&&!local[id]){const w=document.createElement('div');w.className='setup';w.textContent='Setting up movie…';
-  const on=()=>w.style.display='',off=()=>w.style.display='none';v.addEventListener('waiting',on);v.addEventListener('playing',off);v.addEventListener('canplay',off);v.onerror=()=>toast('This video cannot be played');$('pl').innerHTML='';$('pl').append(v,w)}else{$('pl').innerHTML='';$('pl').append(v)}}
+ if(id.startsWith('__c')&&!local[id]){const w=document.createElement('div');w.className='setup';w.textContent='Setting up video…';
+  const off=()=>w.style.display='none';v.addEventListener('playing',off);v.addEventListener('canplay',off);v.onerror=()=>toast('This video cannot be played');$('pl').innerHTML='';$('pl').append(v,w)}else{$('pl').innerHTML='';$('pl').append(v)}}
 async function r2(body){const {data,error}=await sb.functions.invoke('r2-url',{body});return error?null:data}
 const local={},done={};let gv={},cast=[];
 function stopCast(){cast.forEach(t=>{if(lk)lk.localParticipant.unpublishTrack(t).catch(()=>{})});cast=[]}
@@ -313,14 +313,14 @@ async function upVideo(f,play=true){if(!f||!isMgr())return;if(!['video/mp4','vid
  makeThumb(local[id]).then(async t=>{if(t)await sb.rpc('set_thumb',{p_room:room,p_id:id,p_thumb:t});if(rid===room)changed()});
  // start and end first: many videos keep their index at the end
  const order=[...new Set([0,n-1,n-2,...Array.from({length:n},(_,i)=>i)])].filter(i=>i>=0);
- let sent=0,shown=false;toast('Setting up movie…');
+ let sent=0,shown=false;toast('Setting up video…');
  for(const i of order){let err;for(let k=0;k<4;k++){({error:err}=await sb.storage.from('videos').upload(`${room}/${id}/${i}`,f.slice(i*PIECE,(i+1)*PIECE,f.type),{contentType:f.type}));if(!err||/exists/i.test(err.message))break;await new Promise(r=>setTimeout(r,2000*(k+1)))}
   if(err&&!/exists/i.test(err.message))return toast('Upload stopped: '+err.message);
   sent++;if(!shown&&sent>=Math.min(4,n)&&rid===room){shown=true;if(play)playNow(id);changed()}
-  if(sent%10===0&&sent<n)toast('Saving movie: '+Math.round(sent*100/n)+'%')}
- toast('Movie saved')}
+  if(sent%10===0&&sent<n)toast('Saving video: '+Math.round(sent*100/n)+'%')}
+ toast('Video saved')}
 let plist=[];
-async function loadList(){const room=rid,l=await videos();if(room===rid){plist=l;drawQ()}}
+async function loadList(){const room=rid,l=await videos();if(room===rid){const gone=plist.some(x=>x.id===curVid)&&!l.some(x=>x.id===curVid);plist=l;drawQ();if(gone){stopPlayer();if(isHost())sendPb(false,0)}}}
 async function openList(){openM('mQ');$('qadd').style.display=isMgr()?'':'none';await loadList()}
 function changed(){ping_('list');loadList()}
 async function addLink(id){try{await rpc('add_link',{p_room:rid,p_id:id});changed();return true}catch(e){toast(e.message)}}
@@ -329,7 +329,16 @@ function makeThumb(url){return new Promise(ok=>{const v=document.createElement('
 function sendPb(pl,pos,vid){const id=vid||curVid;if(!id)return;lastSent=Date.now();rpc('set_playback',{p_room:rid,p_video_id:id,p_playing:pl,p_position:Math.max(0,pos||0)}).then(()=>ping_('pb')).catch(e=>toast(e.message))}
 function target(){return pb.position_s+(pb.playing?(srvNow()-new Date(pb.updated_at).getTime())/1000:0)}
 function syncTo(){if(!pb||!pb.video_id)return;lastApplied=Date.now();yc('seekTo',[target(),true]);yc(pb.playing?'playVideo':'pauseVideo')}
-function driftCheck(){if(!pb||!pb.video_id||!heard||Date.now()-lastApplied<2500)return;const t=target();if(Math.abs(ytT-t)>2.5||(pb.playing&&ytS!==1&&ytS!==3)||(!pb.playing&&ytS===1))syncTo()}
+let lastTick=0,lastJump=0,seekDrag=false,hiddenAt=0;
+setInterval(()=>{if(!R||!ch||!isHost()||document.hidden||ytS!==1||Date.now()-lastApplied<3000)return;const v=$('vf');ch.send({type:'broadcast',event:'tick',payload:{id:curVid,t:v?v.currentTime:ytT}})},1000);
+function onTick(x){if(!R||isHost()||document.hidden||!x||x.id!==curVid||typeof x.t!=='number')return;lastTick=Date.now();const v=$('vf'),t=x.t+.15;
+ if(v){if(v.seeking||v.readyState<2)return;if(v.paused)v.play().catch(()=>{});const d=t-v.currentTime;
+  if(Math.abs(d)>1&&Date.now()-lastJump>2500){lastJump=Date.now();v.currentTime=t+.3;v.playbackRate=1}else v.playbackRate=Math.abs(d)>.12?1+Math.max(-.1,Math.min(.1,d*.3)):1}
+ else if(Math.abs(t-ytT)>.8&&Date.now()-lastJump>3000){lastJump=Date.now();yc('seekTo',[t,true]);yc('playVideo')}}
+function stopPlayer(){const v=$('vf');if(v){v.pause();v.removeAttribute('src');v.load()}live=false;ytS=-1;ytT=ytD=0;$('pl').innerHTML='<p class="note" style="margin:auto">Video removed</p>';seekUI()}
+// phones can blank the YouTube player in the background, so reload it on return
+document.addEventListener('visibilitychange',()=>{if(document.hidden){hiddenAt=Date.now();return}if(R&&$('yf')&&Date.now()-hiddenAt>2000){curVid=null;lastSent=0;newPb()}});
+function driftCheck(){if(Date.now()-lastTick<3000)return;if(!pb||!pb.video_id||!heard||Date.now()-lastApplied<2500)return;const t=target();if(Math.abs(ytT-t)>2.5||(pb.playing&&ytS!==1&&ytS!==3)||(!pb.playing&&ytS===1))syncTo()}
 function applyPb(){if(!pb||!pb.video_id)return;
  if(pb.video_id!==curVid){curVid=pb.video_id;lastApplied=Date.now();pendingSync=true;playYT(pb.video_id,pb.playing);return}
  if(isMgr()&&Date.now()-lastSent<3000)return;driftCheck()}
