@@ -105,6 +105,11 @@ body.inroom #room.on{padding:4px 8px;gap:6px}.rh{font-size:15px}.mav .av{width:3
 .vtog{top:calc(12vh + 60px)}.stog{top:12vh;z-index:1000;background:linear-gradient(135deg,#8b5cf6,#ec4899);color:#fff;border:0;width:34px;height:44px;border-radius:0 14px 14px 0}
 .vtog,.stog{width:30px!important;height:40px!important;padding:0!important}.stog{top:12vh!important;border-radius:0 12px 12px 0}.vtog{top:calc(12vh + 48px)!important}
 .roster,.vbn{padding-left:40px!important}#sbar{display:none;order:2;gap:8px;padding:0 4px;align-items:center;flex-wrap:wrap}body.t-stream #sbar{display:flex}
+.stog{top:37px!important;left:0!important}.vtog{top:82px!important;left:0!important}.vtog,.stog{height:42px!important;width:30px!important}
+body:not(.t-stream) #vtog{display:none!important}body.t-stream #vtog{display:flex!important}
+#cd{display:none}.rh{position:relative}
+#vnote{position:absolute;right:0;top:50%;transform:translate(130%,-50%);transition:transform .25s;display:flex;align-items:center;gap:6px;background:#000c;border:1px solid var(--b);border-radius:22px;padding:3px 4px 3px 12px;font-size:13px;z-index:20}
+#vnote.show{transform:translate(0,-50%)}#vnote button{width:30px;height:30px;padding:0;border-radius:50%;font-size:14px}
 </style><link rel="preconnect" href="https://iugikkwzzrmdaotiluxp.supabase.co"><link rel="preconnect" href="https://www.youtube.com"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
 <body><div id="pbg"><div class="img"></div><div class="vig"></div></div>
@@ -121,17 +126,16 @@ body.inroom #room.on{padding:4px 8px;gap:6px}.rh{font-size:15px}.mav .av{width:3
 </main>
 
 <main class="pg" id="room">
- <div class="rh"><b id="rt">Room</b><span class="note" id="cd"></span></div>
+ <div class="rh"><b id="rt">Room</b><span class="note" id="cd"></span><div id="vnote"><span id="vnn"></span><button class="d" onclick="vNo(vnote.dataset.id)">✕</button><button class="p" onclick="vOk(vnote.dataset.id)">✓</button></div></div>
  <button class="vtog" id="vtog" onclick="minV()" title="Minimise video">‹</button><button class="vtog stog" onclick="togSet()" title="Settings">›</button>
  <div class="lf">
-  <div class="vbn" id="vbn"><b id="vcnt">Voice chat</b><div id="vgrid"></div><div id="vreq"></div><div class="bar"><button id="vjoin" class="p" onclick="voiceBtn()">Join voice</button><button id="mic" onclick="toggleMic()"></button></div></div>
+  <div class="vbn" id="vbn"><b id="vcnt">Voice chat</b><div id="vgrid"></div></div>
   <div class="vid"><div class="pl" id="pl"><div class="ph">The host pastes a YouTube link to start.</div></div>
    <div class="seek" id="seek" style="display:none"><button id="pp1" onclick="ytToggle()">▶</button><input type="range" id="sk" min="0" max="1000" value="0" oninput="seekDrag=true;$('tm').textContent=fmt(this.value/1000*ytD)+' / '+fmt(ytD)" onchange="seekDrag=false;ytSeek(this.value)"><span id="tm" class="note">0:00 / 0:00</span></div>
    <div class="bar" id="hostbar"><input id="yu" placeholder="YouTube URL"><button class="p" onclick="loadYT()">Play</button><button onclick="vfile.click()" title="Play from gallery">📁</button><input type="file" id="vfile" accept="video/mp4,video/webm" hidden onchange="upVideo(this.files[0]);this.value=''"><button id="qbtn" onclick="openList()" title="Playlist">☰</button><button onclick="cinema()" title="Cinema">⛶</button></div>
    <div class="bar" id="guestbar" style="display:none"><span class="note grow">Only the host controls playback.</span><button id="qbtn2" onclick="openList()">☰ Playlist</button><button onclick="cinema()">⛶</button></div></div>
-  <div class="bar" id="sbar"><button id="vjoin2" onclick="voiceBtn()">Join voice</button><button id="mic2" onclick="toggleMic()"></button><span id="vreq2"></span></div>
   <div class="roster" id="pp"></div>
-  <div class="ctl"><button id="ts" onclick="setTab('stream')">▶ Stream</button><button id="tv" onclick="setTab('voice')">🎙 Voice</button><button onclick="openInv()">Invite</button><button class="d" onclick="leave()">Leave</button></div>
+  <div class="ctl"><button id="ts" onclick="setTab('stream')">▶ Stream</button><button id="tv" onclick="voiceAction()">🎙 Voice</button><button onclick="openInv()">Invite</button><button class="d" onclick="leave()">Leave</button></div>
  </div>
  <div class="chat"><div class="msgs" id="msgs"></div><div class="pan" id="pan"></div>
   <div class="comp"><button onclick="mi.blur();pan.classList.toggle('on')">☺</button><button onclick="gal.click()" title="Send a photo">🖼️</button><input type="file" id="gal" accept="image/*" hidden onchange="sendPhoto(this.files[0]);this.value=''"><input id="mi" placeholder="Message" maxlength="500" onkeydown="if(event.key==='Enter')send()"><button class="p" onclick="send()">Send</button></div></div>
@@ -254,7 +258,7 @@ function tickCd(){if(!R)return;const s=new Date(R.expires_at).getTime()-srvNow()
 
 /* ===== people ===== */
 const jpg=u=>/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(u||'')?u:'';
-function micSvg(on,s){return `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="${on?'#a78bfa':'#f87171'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/>${on?'':'<path d="M3 3l18 18" stroke="#f87171"/>'}</svg>`}
+function micSvg(on,s){return `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="${on?'#22c55e':'#f87171'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/>${on?'':'<path d="M3 3l18 18" stroke="#f87171"/>'}</svg>`}
 function hostAbsent(){const h=parts.find(p=>p.role==='host');return !!h&&presOK&&!online.has(h.id)}
 function hasPower(){return isHost()||(isStaff()&&hostAbsent())}
 function isMgr(){return hasPower()}
@@ -270,9 +274,11 @@ addEventListener('offline',()=>toast('You are disconnected. Check your internet.
 function applyTab(t){tab=t;vhold=tab!=='stream';document.querySelectorAll('.lka').forEach(a=>a.muted=false);const b=document.body;
  b.classList.toggle('nov',tab!=='stream'||hideV);b.classList.toggle('t-voice',tab==='voice');b.classList.toggle('t-stream',tab==='stream');
  if(tab===null&&pres.v)leaveVoice();if(tab==='voice')drawV();if(tab==='stream')resumeVideo();else holdVideo();updateBar();setTimeout(vvFit,50)}
-function updateBar(){const st=isStaff(),tv=$('tv'),ts=$('ts');if(!tv)return;tv.style.display=ts.style.display=st?'':'none';const end=mode==='voice'&&hasPower();
- tv.textContent=end?'⏹ End Call':'🎙 Voice';tv.classList.toggle('d',end);ts.classList.toggle('on',mode==='stream');tv.classList.toggle('on',mode==='voice')}
-function applyMode(m){const was=mode;mode=m;hideV=false;if(m==='voice'&&was!=='voice'&&isHost()){pres.v=2;pres.t=Date.now();trackPres()}applyTab(m==='none'?null:m)}
+function updateBar(){const tv=$('tv'),ts=$('ts');if(!tv)return;ts.style.display=isStaff()?'':'none';const pw=hasPower();let t='🎙 Voice',c='';
+ if(pw&&mode==='voice'){t='⏹ End Call';c='d'}else if(!(pw&&mode==='none')){if(pres.v===2){t='Leave voice';c='d'}else if(pres.v===1)t='Waiting…';else if(!isStaff())t='🎙 Ask to speak'}
+ tv.textContent=t;tv.classList.toggle('d',c==='d');ts.classList.toggle('on',mode==='stream');tv.classList.toggle('on',pres.v===2||mode==='voice');const g=$('vtog');if(g)g.textContent=hideV?'›':'‹'}
+function voiceAction(){if(!R)return;const pw=hasPower();if(pw&&mode==='voice')return endCall();if(pw&&mode==='none')return setTab('voice');if(mode==='none')return toast('The host has not started a voice chat yet');voiceBtn()}
+function applyMode(m){const was=mode;mode=m;hideV=false;if(m==='voice'&&was!=='voice'&&hasPower()){pres.v=2;pres.t=Date.now();trackPres()}applyTab(m==='none'?null:m)}
 async function loadMode(){if(!R)return;const {data}=await sb.rpc('get_mode',{p_room:rid});if(data&&data!==mode)applyMode(data)}
 async function setTab(t){if(!isStaff())return;if(!hasPower())return toast('Only the host can do this while the host is in the room');
  const m=mode===t?'none':t;try{await rpc('set_mode',{p_room:rid,p_mode:m})}catch(e){return toast(e.message)}ping_('mode');applyMode(m)}
@@ -287,11 +293,12 @@ function avHtml(p,sp){const im=jpg(p.avatar);return `<div class="av ${sp?'sp':''
 function drawV(){if(!R||!$('vgrid'))return;const now=Date.now(),list=Object.entries(vmem).filter(([p,x])=>!x.off||now-x.offAt<120000).sort((a,b)=>a[1].t-b[1].t),el=$('vgrid');const hp=parts.find(p=>p.role==='host');if(mode==='voice'&&hp&&!list.some(e=>e[0]===hp.id))list.unshift([hp.id,{t:0,off:true,pin:true,m:0,offAt:now}]);list.splice(10);el.textContent='';
  $('vcnt').textContent='Voice chat · '+list.length+'/10';
  for(let i=0;i<10;i++){const d=document.createElement('div'),e=list[i],p=e&&parts.find(q=>q.id===e[0]);d.className='vs'+(p?'':' empty');
-  if(p){const self=p.id===me.id,off=e[1].off;d.innerHTML=avHtml(p,spk.has(p.id)&&!off)+`<span>${esc(p.name)}</span><span class="note">${off?(e[1].pin&&online.has(p.id)?'Not in call':'⚠ Offline'):micSvg(self?!!stream:e[1].m,14)}</span>`;if(off)d.classList.add('off');
-   if(isMgr()&&!self&&p.role!=='host'){const k=document.createElement('button');k.className='x';k.textContent='✕';k.onclick=()=>vKick(p.id);d.append(k)}}
+  if(p){const self=p.id===me.id,off=e[1].off;d.innerHTML=avHtml(p,spk.has(p.id)&&!off)+`<span>${esc(p.name)}</span><span class="note">${off?(e[1].pin&&online.has(p.id)?'Not in call':'⚠ Offline'):self?`<span onclick="toggleMic()">${micSvg(!!stream,18)}</span>`:micSvg(e[1].m,14)}</span>`;if(off)d.classList.add('off');
+   if(self&&e[1].pin)d.onclick=()=>voiceBtn();if(isMgr()&&!self&&p.role!=='host'){const k=document.createElement('button');k.className='x';k.textContent='✕';k.onclick=()=>vKick(p.id);d.append(k)}}
   el.append(d)}
- const rq=$('vreq');rq.textContent='';if(isMgr())Object.keys(vreq).forEach(id=>{const p=parts.find(q=>q.id===id);if(!p)return;const r=document.createElement('div');r.className='row';r.innerHTML=`<span>${esc(p.name)} wants to talk</span><span><button class="p" onclick="vOk('${id}')">Allow</button> <button class="d" onclick="vNo('${id}')">No</button></span>`;rq.append(r)});
- const j=$('vjoin');j.textContent=pres.v===2?'Leave voice':pres.v===1?'Waiting for approval…':'Join voice';j.className=pres.v===2?'d':'p';$('mic').style.display=pres.v===2?'':'none';const j2=$('vjoin2');if(j2){j2.textContent=j.textContent;j2.className=j.className;const m2=$('mic2');m2.style.display=pres.v===2?'':'none';m2.innerHTML=$('mic').innerHTML;const r2=$('vreq2');r2.textContent='';if(isMgr())rq.childNodes.forEach(n=>r2.append(n.cloneNode(true)))}}
+ const first=isMgr()?Object.keys(vreq).find(id=>parts.some(p=>p.id===id)):null,vn=$('vnote');
+ if(vn){if(first){vn.dataset.id=first;$('vnn').textContent=parts.find(p=>p.id===first).name;vn.classList.add('show')}else vn.classList.remove('show')}
+ updateBar()}
 function voiceBtn(){if(pres.v===2){const other=Object.entries(vmem).some(([p,x])=>p!==me.id&&!x.off&&['host','cohost'].includes((parts.find(q=>q.id===p)||{}).role));if(isStaff()&&mode==='voice'&&!other)return endCall();return leaveVoice()}if(pres.v===1){pres.v=0;trackPres();return drawV()}
  if(isStaff()){if(Object.values(vmem).filter(x=>!x.off).length>=10)return toast('The voice chat is full (10 people)');pres.v=2;pres.t=Date.now();setMicBtn(false)}else pres.v=1;trackPres();drawV()}
 function leaveVoice(){if(stream&&lk){lk.localParticipant.setMicrophoneEnabled(false).catch(()=>{});stream=null;setMicBtn(false);rpc('set_mic',{p_room:rid,p_on:false}).catch(()=>{})}pres.v=0;pres.m=0;trackPres();drawV();drawP()}
@@ -307,7 +314,7 @@ setInterval(()=>{if(R&&Date.now()<stickUntil){const c=$('msgs');if(c)c.scrollTop
 ['touchstart','wheel'].forEach(v=>document.addEventListener(v,e=>{if(e.target.closest&&e.target.closest('#msgs'))stickUntil=0},{passive:true}));
 setInterval(loadMode,15000);
 function drawP(){updateBar();if(!R)return;const ap=parts.filter(p=>p.status==='approved'),pend=parts.filter(p=>p.status==='pending');
- let h=ap.filter(p=>!presOK||online.has(p.id)||(offAt[p.id]&&Date.now()-offAt[p.id]<120000)).map(p=>{const im=jpg(p.avatar),self=p.id===me.id,off=presOK&&!online.has(p.id);return `<div class="pr${off?' off':''}" onclick="openPart('${p.id}')"><div class="av ${spk.has(p.id)?'sp':''}" style="background:${im?`url('${im}') center/cover`:COL[p.color_index%25]}">${im?'':esc((p.name[0]||'?').toUpperCase())}</div><span class="nm">${esc(p.name)}${self?' (you)':''}${off?' ⚠':''}</span><span class="note">${p.role==='host'?'Host · ':p.role==='cohost'?'Co-host · ':''}${micSvg(self?!!stream:p.mic_on,14)}</span></div>`}).join('');
+ let h=ap.filter(p=>!presOK||online.has(p.id)||(offAt[p.id]&&Date.now()-offAt[p.id]<120000)).map(p=>{const im=jpg(p.avatar),self=p.id===me.id,off=presOK&&!online.has(p.id);return `<div class="pr${off?' off':''}" onclick="openPart('${p.id}')"><div class="av ${spk.has(p.id)?'sp':''}" style="background:${im?`url('${im}') center/cover`:COL[p.color_index%25]}">${im?'':esc((p.name[0]||'?').toUpperCase())}</div><span class="nm">${esc(p.name)}${self?' (you)':''}${off?' ⚠':''}</span><span class="note">${p.role==='host'?'Host · ':p.role==='cohost'?'Co-host · ':''}${self?`<span onclick="event.stopPropagation();toggleMic()">${micSvg(!!stream,16)}</span>`:micSvg(p.mic_on,14)}</span></div>`}).join('');
  if(isMgr()&&pend.length)h=`<div class="pr" onclick="openReq()"><div class="av" style="background:#8b5cf6;color:#fff">${pend.length}</div><span class="nm">Waiting</span><span class="note">Tap</span></div>`+h;$('pp').innerHTML=h;drawV()}
 function openReq(){const pend=parts.filter(p=>p.status==='pending');$('rl').innerHTML=pend.map(p=>`<div class="row"><span>${esc(p.name)}</span><span><button class="p" onclick="decide('${p.id}',true)">Let in</button> <button class="d" onclick="decide('${p.id}',false)">Decline</button></span></div>`).join('')||'<span class="note">No one is waiting.</span>';openM('mReq')}
 async function decide(id,ok){try{await rpc('decide_join',{p_participant:id,p_approve:ok});await refreshParts();openReq()}catch(e){toast(e.message)}}
@@ -463,7 +470,7 @@ async function endRoom(){try{await rpc('end_room',{p_room:rid});closeM();showEnd
 function billing(){toast('Subscriptions are coming soon. Pro Rooms are free to try during testing.')}
 
 /* ===== microphone (status only until LiveKit is added) ===== */
-function setMicBtn(on){const h=micSvg(on,18)+' '+(on?'Mic on':'Mic off');$('mic').innerHTML=h;const m=$('mic2');if(m)m.innerHTML=h}
+function setMicBtn(on){}
 let lk=null,lkJ=null,spk=new Set();
 function voiceLeave(){if(lk)lk.disconnect();lk=null;lkJ=null;stream=null;spk=new Set();document.querySelectorAll('.lka').forEach(e=>e.remove())}
 function voiceJoin(){if(lkJ)return lkJ;let r;
