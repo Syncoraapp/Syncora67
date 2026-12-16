@@ -103,6 +103,8 @@ body.inroom #room.on{padding:4px 8px;gap:6px}.rh{font-size:15px}.mav .av{width:3
 .vbn{height:auto!important;padding:8px 10px}#vgrid{margin:6px 0}.vs{min-height:64px}
 .mrow{display:flex;gap:10px;overflow-x:auto;padding:8px 0;margin-bottom:6px}.mi{position:relative;flex:none;width:54px;text-align:center;font-size:10px}.mi .av{width:42px;height:42px;margin:0 auto}.mi span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mi .dot{position:absolute;right:4px;top:30px;width:11px;height:11px;border-radius:50%;background:#22c55e;border:2px solid #14141c}
 .vtog{top:calc(12vh + 60px)}.stog{top:12vh;z-index:1000;background:linear-gradient(135deg,#8b5cf6,#ec4899);color:#fff;border:0;width:34px;height:44px;border-radius:0 14px 14px 0}
+.vtog,.stog{width:30px!important;height:40px!important;padding:0!important}.stog{top:12vh!important;border-radius:0 12px 12px 0}.vtog{top:calc(12vh + 48px)!important}
+.roster,.vbn{padding-left:40px!important}#sbar{display:none;order:2;gap:8px;padding:0 4px;align-items:center;flex-wrap:wrap}body.t-stream #sbar{display:flex}
 </style><link rel="preconnect" href="https://iugikkwzzrmdaotiluxp.supabase.co"><link rel="preconnect" href="https://www.youtube.com"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
 <body><div id="pbg"><div class="img"></div><div class="vig"></div></div>
@@ -127,6 +129,7 @@ body.inroom #room.on{padding:4px 8px;gap:6px}.rh{font-size:15px}.mav .av{width:3
    <div class="seek" id="seek" style="display:none"><button id="pp1" onclick="ytToggle()">▶</button><input type="range" id="sk" min="0" max="1000" value="0" oninput="seekDrag=true;$('tm').textContent=fmt(this.value/1000*ytD)+' / '+fmt(ytD)" onchange="seekDrag=false;ytSeek(this.value)"><span id="tm" class="note">0:00 / 0:00</span></div>
    <div class="bar" id="hostbar"><input id="yu" placeholder="YouTube URL"><button class="p" onclick="loadYT()">Play</button><button onclick="vfile.click()" title="Play from gallery">📁</button><input type="file" id="vfile" accept="video/mp4,video/webm" hidden onchange="upVideo(this.files[0]);this.value=''"><button id="qbtn" onclick="openList()" title="Playlist">☰</button><button onclick="cinema()" title="Cinema">⛶</button></div>
    <div class="bar" id="guestbar" style="display:none"><span class="note grow">Only the host controls playback.</span><button id="qbtn2" onclick="openList()">☰ Playlist</button><button onclick="cinema()">⛶</button></div></div>
+  <div class="bar" id="sbar"><button id="vjoin2" onclick="voiceBtn()">Join voice</button><button id="mic2" onclick="toggleMic()"></button><span id="vreq2"></span></div>
   <div class="roster" id="pp"></div>
   <div class="ctl"><button id="ts" onclick="setTab('stream')">▶ Stream</button><button id="tv" onclick="setTab('voice')">🎙 Voice</button><button onclick="openInv()">Invite</button><button class="d" onclick="leave()">Leave</button></div>
  </div>
@@ -184,7 +187,7 @@ async function ensureAuth(){if(!sb){if(!window.supabase)throw new Error('Could n
  try{const t0=Date.now(),st=await rpc('server_time'),t1=Date.now();srvOff=new Date(st).getTime()-(t0+t1)/2}catch(e){}return uid}
 
 /* ===== routing ===== */
-function teardown(){if(ch&&sb){try{sb.removeChannel(ch)}catch(e){}}ch=null;[pollT,cdT,hbT,waitT].forEach(clearInterval);clearInterval(ping);voiceLeave();
+function teardown(){const old=bye();if(old&&sb)setTimeout(()=>{try{sb.removeChannel(old)}catch(e){}},500);ch=null;[pollT,cdT,hbT,waitT].forEach(clearInterval);clearInterval(ping);voiceLeave();
  R=null;me=null;parts=[];queue=[];pb=null;seen=new Set();lastId=0;curVid=null;live=false;$('msgs').innerHTML='';$('pl').innerHTML='<div class="ph">The host pastes a YouTube link to start.</div>';seekUI(false);pendingSync=false}
 async function route(){teardown();document.body.classList.remove('pro','inroom','nov','kb','kbc','t-voice','t-stream');closeM();document.querySelectorAll('.pg').forEach(x=>x.classList.remove('on'));
  const raw=location.hash.slice(1),i=raw.indexOf('?'),path=i<0?raw:raw.slice(0,i),qs=i<0?'':raw.slice(i+1),seg=path.split('/'),p=seg[0]||'home';
@@ -227,6 +230,7 @@ function buildUI(){tab=null;mode='none';hideV=false;document.body.classList.remo
  panTab();setMicBtn(!!stream);drawP();drawQ()}
 function subscribe(){subd=false;pres={v:0,m:0,t:0};vmem={};vreq={};offAt={};online=new Set();presOK=false;const f='room_id=eq.'+rid;ch=sb.channel('room-'+rid)
  .on('presence',{event:'sync'},readPres)
+ .on('broadcast',{event:'vs'},p=>{const x=p.payload;if(!x||!x.pid||x.pid===me.id||!parts.some(q=>q.id===x.pid))return;if(x.v===2)vmem[x.pid]={t:x.t||0,m:x.m,off:false};else delete vmem[x.pid];if(x.v===1)vreq[x.pid]=1;else delete vreq[x.pid];if(x.bye){offAt[x.pid]=0;online.delete(x.pid)}drawP()})
  .on('broadcast',{event:'mode'},()=>loadMode()).on('broadcast',{event:'vok'},p=>{const x=p.payload;if(!x||x.to!==me.id||pres.v!==1)return;const by=parts.find(q=>q.id===x.by);if(!by||!['host','cohost'].includes(by.role))return;pres.v=2;pres.t=Date.now();trackPres();toast('You joined the voice chat');drawV()})
  .on('broadcast',{event:'vno'},p=>{const x=p.payload;if(!x||x.to!==me.id||!pres.v)return;toast(pres.v===2?'You were removed from the voice chat':'The host did not allow it');leaveVoice()})
  .on('postgres_changes',{event:'*',schema:'public',table:'participants',filter:f},()=>refreshParts())
@@ -242,7 +246,7 @@ async function refresh(){if(!R)return;try{const [r,b]=await Promise.all([sb.from
  const m=await sb.from('messages').select('*').eq('room_id',rid).gt('id',lastId).order('id');(m.data||[]).forEach(addMsgRow);await refreshParts();await refreshQueue()}catch(e){}}
 async function refreshParts(){if(!R)return;const r=await sb.from('participants').select('*').eq('room_id',rid).in('status',['approved','pending']).order('joined_at');if(r.error||!r.data)return;parts=r.data;
  const mm=parts.find(x=>x.id===me.id);if(!mm){const s=await sb.from('participants').select('status').eq('id',me.id).maybeSingle();if(s.data&&s.data.status==='removed')return fail('You were removed from this room');return}
- const was=me.role;me=mm;if(me.role!==was)buildUI();drawP()}
+ const was=me.role;me=mm;if(me.role!==was){buildUI();loadMode()}drawP()}
 async function refreshQueue(){if(!R)return;const r=await sb.from('queue_items').select('*').eq('room_id',rid).order('sort_key');if(r.data){queue=r.data;drawQ()}}
 function roomChanged(){if(!R)return;if(R.ended)return showEnded('This room has ended');tickCd()}
 function tickCd(){if(!R)return;const s=new Date(R.expires_at).getTime()-srvNow();if(s<=0)return showEnded('This room has expired');
@@ -255,15 +259,17 @@ function hostAbsent(){const h=parts.find(p=>p.role==='host');return !!h&&presOK&
 function hasPower(){return isHost()||(isStaff()&&hostAbsent())}
 function isMgr(){return hasPower()}
 let mode='none',hideV=false,stickUntil=0,tab=null,pres={v:0,m:0,t:0},online=new Set(),presOK=false,offAt={},vmem={},vreq={},subd=false;
-function trackPres(){if(ch&&me&&subd)ch.track({pid:me.id,v:pres.v,m:pres.m,t:pres.t})}
+function trackPres(){if(ch&&me&&subd){ch.track({pid:me.id,v:pres.v,m:pres.m,t:pres.t});ch.send({type:'broadcast',event:'vs',payload:{pid:me.id,v:pres.v,m:pres.m,t:pres.t}})}}
+function bye(){const c=ch;if(c&&subd&&me){try{c.send({type:'broadcast',event:'vs',payload:{pid:me.id,v:0,m:0,t:0,bye:1}});c.untrack()}catch(e){}}return c}
+addEventListener('pagehide',()=>{bye()});
 function readPres(){if(!ch)return;const st=ch.presenceState(),now=Date.now(),cur=new Set();presOK=true;
  for(const k in st)for(const m of st[k]){if(!m.pid)continue;cur.add(m.pid);delete offAt[m.pid];if(m.v===2)vmem[m.pid]={t:m.t||0,m:m.m,off:false};else delete vmem[m.pid];if(m.v===1)vreq[m.pid]=1;else delete vreq[m.pid]}
  online.forEach(p=>{if(!cur.has(p)){offAt[p]=now;delete vreq[p];if(vmem[p]){vmem[p].off=true;vmem[p].offAt=now}}});online=cur;drawP()}
 setInterval(()=>{const now=Date.now();let ch2=0;for(const p in vmem)if(vmem[p].off&&now-vmem[p].offAt>120000){delete vmem[p];ch2=1}if(ch2&&R)drawP()},5000);
 addEventListener('offline',()=>toast('You are disconnected. Check your internet.'));addEventListener('online',()=>{toast('Back online');if(ch)trackPres()});
-function applyTab(t){tab=t;vhold=tab!=='stream';document.querySelectorAll('.lka').forEach(a=>a.muted=tab==='stream');const b=document.body;
+function applyTab(t){tab=t;vhold=tab!=='stream';document.querySelectorAll('.lka').forEach(a=>a.muted=false);const b=document.body;
  b.classList.toggle('nov',tab!=='stream'||hideV);b.classList.toggle('t-voice',tab==='voice');b.classList.toggle('t-stream',tab==='stream');
- if(tab!=='voice'&&pres.v)leaveVoice();if(tab==='voice')drawV();if(tab==='stream')resumeVideo();else holdVideo();updateBar();setTimeout(vvFit,50)}
+ if(tab===null&&pres.v)leaveVoice();if(tab==='voice')drawV();if(tab==='stream')resumeVideo();else holdVideo();updateBar();setTimeout(vvFit,50)}
 function updateBar(){const st=isStaff(),tv=$('tv'),ts=$('ts');if(!tv)return;tv.style.display=ts.style.display=st?'':'none';const end=mode==='voice'&&hasPower();
  tv.textContent=end?'⏹ End Call':'🎙 Voice';tv.classList.toggle('d',end);ts.classList.toggle('on',mode==='stream');tv.classList.toggle('on',mode==='voice')}
 function applyMode(m){const was=mode;mode=m;hideV=false;if(m==='voice'&&was!=='voice'&&isHost()){pres.v=2;pres.t=Date.now();trackPres()}applyTab(m==='none'?null:m)}
@@ -285,7 +291,7 @@ function drawV(){if(!R||!$('vgrid'))return;const now=Date.now(),list=Object.entr
    if(isMgr()&&!self&&p.role!=='host'){const k=document.createElement('button');k.className='x';k.textContent='✕';k.onclick=()=>vKick(p.id);d.append(k)}}
   el.append(d)}
  const rq=$('vreq');rq.textContent='';if(isMgr())Object.keys(vreq).forEach(id=>{const p=parts.find(q=>q.id===id);if(!p)return;const r=document.createElement('div');r.className='row';r.innerHTML=`<span>${esc(p.name)} wants to talk</span><span><button class="p" onclick="vOk('${id}')">Allow</button> <button class="d" onclick="vNo('${id}')">No</button></span>`;rq.append(r)});
- const j=$('vjoin');j.textContent=pres.v===2?'Leave voice':pres.v===1?'Waiting for approval…':'Join voice';j.className=pres.v===2?'d':'p';$('mic').style.display=pres.v===2?'':'none'}
+ const j=$('vjoin');j.textContent=pres.v===2?'Leave voice':pres.v===1?'Waiting for approval…':'Join voice';j.className=pres.v===2?'d':'p';$('mic').style.display=pres.v===2?'':'none';const j2=$('vjoin2');if(j2){j2.textContent=j.textContent;j2.className=j.className;const m2=$('mic2');m2.style.display=pres.v===2?'':'none';m2.innerHTML=$('mic').innerHTML;const r2=$('vreq2');r2.textContent='';if(isMgr())rq.childNodes.forEach(n=>r2.append(n.cloneNode(true)))}}
 function voiceBtn(){if(pres.v===2){const other=Object.entries(vmem).some(([p,x])=>p!==me.id&&!x.off&&['host','cohost'].includes((parts.find(q=>q.id===p)||{}).role));if(isStaff()&&mode==='voice'&&!other)return endCall();return leaveVoice()}if(pres.v===1){pres.v=0;trackPres();return drawV()}
  if(isStaff()){if(Object.values(vmem).filter(x=>!x.off).length>=10)return toast('The voice chat is full (10 people)');pres.v=2;pres.t=Date.now();setMicBtn(false)}else pres.v=1;trackPres();drawV()}
 function leaveVoice(){if(stream&&lk){lk.localParticipant.setMicrophoneEnabled(false).catch(()=>{});stream=null;setMicBtn(false);rpc('set_mic',{p_room:rid,p_on:false}).catch(()=>{})}pres.v=0;pres.m=0;trackPres();drawV();drawP()}
@@ -334,7 +340,7 @@ function ytId(u){u=String(u||'').trim();const m=u.match(/(?:[?&]v=|youtu\.be\/|\
 function playYT(id,auto){if(!id.startsWith('__'))stopCast();if(/^__[frc]/.test(id))return playFile(id,auto);lastS=null;endFired=false;heard=false;live=true;ytT=0;ytD=0;ytS=-1;seekUI(true);
  $('pl').innerHTML=`<iframe id="yf" sandbox="allow-scripts allow-same-origin allow-presentation" src="https://www.youtube.com/embed/${id}?enablejsapi=1&playsinline=1&controls=0&modestbranding=1&rel=0&iv_load_policy=3&fs=0&disablekb=1${auto?'&autoplay=1':''}&origin=${encodeURIComponent(location.origin)}" allow="autoplay;fullscreen;picture-in-picture" allowfullscreen></iframe>`;
  clearInterval(ping);const f=$('yf');let n=0;ping=setInterval(()=>{if(++n>14||heard){clearInterval(ping);if(!heard&&$('yf')===f)noYT();return}f.contentWindow&&f.contentWindow.postMessage(JSON.stringify({event:'listening',id:1}),'*')},700)}
-function yc(func,args){if(vhold&&func==='playVideo')return;const v=$('vf');if(v){if(v.srcObject&&func!=='playVideo')return;if(func==='seekTo')v.currentTime=args[0];else if(func==='pauseVideo')v.pause();else v.play().catch(()=>{v.muted=true;v.play().then(()=>toast('Tap the video for sound')).catch(()=>{})});return}const f=$('yf');f&&f.contentWindow&&f.contentWindow.postMessage(JSON.stringify({event:'command',func,args:args||[]}),'*')}
+function yc(func,args){if(vhold&&func==='playVideo')return;const v=$('vf');if(v){if(v.srcObject&&func!=='playVideo')return;if(func==='seekTo')v.currentTime=args[0];else if(func==='pauseVideo')v.pause();else v.play().catch(()=>{v.muted=true;v.play().then(()=>showSound()).catch(()=>{})});return}const f=$('yf');f&&f.contentWindow&&f.contentWindow.postMessage(JSON.stringify({event:'command',func,args:args||[]}),'*')}
 addEventListener('message',e=>{let hn;try{hn=new URL(e.origin).hostname}catch(_){return}if(!/(^|\.)youtube\.com$/.test(hn)||!me)return;let d;try{d=JSON.parse(e.data)}catch(_){return}heard=true;const i=d.info;if(!i||d.event!=='infoDelivery')return;
  if(i.currentTime!==undefined)ytT=i.currentTime;if(i.duration>0)ytD=i.duration;if(i.playerState!==undefined)ytS=i.playerState,vhold&&ytS===1&&yc('pauseVideo');seekUI();
  if(pendingSync){pendingSync=false;setTimeout(syncTo,500)}
@@ -357,14 +363,14 @@ const local={},done={};let gv={},cast=[];
 function stopCast(){cast.forEach(t=>{if(lk)lk.localParticipant.unpublishTrack(t).catch(()=>{})});cast=[]}
 async function startCast(v,id){try{await voiceJoin();if(!v.isConnected||done[id])return;stopCast();const st=v.captureStream?v.captureStream():v.mozCaptureStream();
  for(const t of st.getTracks()){cast.push(t);await lk.localParticipant.publishTrack(t,{name:'gv',source:t.kind==='video'?'screen_share':'screen_share_audio'})}}catch(e){toast('Live streaming to friends failed. They can watch after the upload.')}}
-function showLive(){const v=$('vf'),t=Object.values(gv);if(!v||!v.dataset.wait||!t.length)return;v.srcObject=new MediaStream(t);v.play().catch(()=>{v.muted=true;v.play().then(()=>toast('Tap the video for sound')).catch(()=>{})})}
+function showLive(){const v=$('vf'),t=Object.values(gv);if(!v||!v.dataset.wait||!t.length)return;v.srcObject=new MediaStream(t);v.play().catch(()=>{v.muted=true;v.play().then(()=>showSound()).catch(()=>{})})}
 function fileReady(id){const v=$('vf');if(!v||local[id]||v.dataset.id!==id||!v.dataset.u)return;v.srcObject=null;delete v.dataset.wait;v.src=v.dataset.u+'?t='+Date.now()}
 const PIECE=2097152;
 if('serviceWorker' in navigator)navigator.serviceWorker.onmessage=async e=>{if(e.data!=='token'||!e.ports[0]||!sb)return;const {data}=await sb.auth.getSession();e.ports[0].postMessage(data.session?{apikey:SB_KEY,Authorization:'Bearer '+data.session.access_token}:{})};
 const swReady='serviceWorker' in navigator?navigator.serviceWorker.register('sw.js?v=2').then(()=>navigator.serviceWorker.ready).catch(()=>null):Promise.resolve(null);
 setInterval(()=>{if(R&&sb)sb.rpc('touch_videos',{p_room:rid}).then(()=>{})},60000);
-async function videos(){const {data}=await sb.rpc('list_videos',{p_room:rid});return data||[]}
-async function loadPieces(v,id){const room=rid,ok=await swReady,x=(await videos()).find(y=>y.id===id);if(!v.isConnected)return;
+async function videos(){const {data,error}=await sb.rpc('list_videos',{p_room:rid});return error?null:(data||[])}
+async function loadPieces(v,id){const room=rid,ok=await swReady,x=((await videos())||[]).find(y=>y.id===id);if(!v.isConnected)return;
  if(!ok||!navigator.serviceWorker.controller)return toast('Refresh this page once to watch this video');if(!x)return toast('This video was deleted');
  v.src=`__v/${room}/${id}?s=${x.size}&t=${encodeURIComponent(x.type)}`}
 function playNow(id){curVid=id;lastApplied=Date.now();playYT(id,true);sendPb(true,0,id);drawQ()}
@@ -383,7 +389,7 @@ async function upVideo(f,play=true){if(!f||!isMgr())return;if(!['video/mp4','vid
   if(sent%10===0&&sent<n)toast('Saving video: '+Math.round(sent*100/n)+'%')}
  toast('Video saved')}
 let plist=[];
-async function loadList(){const room=rid,l=await videos();if(room===rid){const gone=plist.some(x=>x.id===curVid)&&!l.some(x=>x.id===curVid);plist=l;drawQ();if(gone){stopPlayer();if(isHost())sendPb(false,0)}}}
+async function loadList(){const room=rid,l=await videos();if(!l)return;if(room===rid){const gone=plist.some(x=>x.id===curVid)&&!l.some(x=>x.id===curVid);plist=l;drawQ();if(gone)setTimeout(async()=>{const l2=await videos();if(l2&&room===rid&&!l2.some(x=>x.id===curVid)){stopPlayer();if(isMgr())sendPb(false,0)}},1500)}}
 async function openList(){openM('mQ');$('qadd').style.display=isMgr()?'':'none';await loadList()}
 function changed(){ping_('list');loadList()}
 async function addLink(id){try{await rpc('add_link',{p_room:rid,p_id:id});changed();return true}catch(e){toast(e.message)}}
@@ -392,6 +398,8 @@ function makeThumb(url){return new Promise(ok=>{const v=document.createElement('
 function sendPb(pl,pos,vid){const id=vid||curVid;if(!id)return;lastSent=Date.now();rpc('set_playback',{p_room:rid,p_video_id:id,p_playing:pl,p_position:Math.max(0,pos||0)}).then(()=>ping_('pb')).catch(e=>toast(e.message))}
 function target(){return pb.position_s+(pb.playing?(srvNow()-new Date(pb.updated_at).getTime())/1000:0)}
 function syncTo(){if(!pb||!pb.video_id)return;lastApplied=Date.now();yc('seekTo',[target(),true]);yc(pb.playing?'playVideo':'pauseVideo')}
+function showSound(){if($('snd')||!$('pl'))return;const b=document.createElement('button');b.id='snd';b.className='p';b.style.cssText='position:absolute;right:8px;top:8px;z-index:5';b.textContent='🔊 Tap for sound';$('pl').append(b)}
+document.addEventListener('pointerdown',()=>{if(vhold)return;const v=$('vf');if(v&&v.muted)v.muted=false;if($('yf'))yc('unMute');const b=$('snd');if(b)b.remove();document.querySelectorAll('.lka').forEach(a=>a.play&&a.play().catch(()=>{}))},{passive:true});
 let lastTick=0,lastJump=0,seekDrag=false,hiddenAt=0;
 setInterval(()=>{if(!R||!ch||!isMgr()||vhold||document.hidden||(ytS!==1&&ytS!==2)||Date.now()-lastApplied<3000)return;const v=$('vf');ch.send({type:'broadcast',event:'tick',payload:{id:curVid,t:v?v.currentTime:ytT,p:ytS===1}})},1000);
 function syncChip(ok){const n=document.querySelector('#guestbar .note');if(n)n.textContent='Only the host controls playback · '+(ok?'✓ In sync':'Syncing…')}
@@ -406,7 +414,7 @@ function driftCheck(){if(vhold||Date.now()-lastTick<3000)return;if(!pb||!pb.vide
 function applyPb(){if(!pb||!pb.video_id)return;
  if(pb.video_id!==curVid){curVid=pb.video_id;lastApplied=Date.now();pendingSync=true;playYT(pb.video_id,pb.playing);return}
  if(isMgr()&&Date.now()-lastSent<3000)return;driftCheck()}
-async function ended(){if(endFired)return;endFired=true;live=false;if(!isMgr())return;const l=await videos(),i=l.findIndex(x=>x.id===curVid);if(i>=0&&l[i+1])playNow(l[i+1].id);else sendPb(false,0)}
+async function ended(){if(endFired)return;endFired=true;live=false;if(!isMgr())return;const l=(await videos())||[],i=l.findIndex(x=>x.id===curVid);if(i>=0&&l[i+1])playNow(l[i+1].id);else sendPb(false,0)}
 function ytToggle(){if(!isMgr())return;const play=ytS!==1;yc(play?'playVideo':'pauseVideo');sendPb(play,ytT)}
 function ytSeek(v){if(!isMgr()||!ytD)return;const t=v/1000*ytD;yc('seekTo',[t,true]);ytT=t;seekUI();sendPb(ytS===1,t)}
 async function submitYT(v){const id=ytId(v);if(!id||!isMgr())return;if(await addLink(id))playNow(id)}
@@ -455,11 +463,11 @@ async function endRoom(){try{await rpc('end_room',{p_room:rid});closeM();showEnd
 function billing(){toast('Subscriptions are coming soon. Pro Rooms are free to try during testing.')}
 
 /* ===== microphone (status only until LiveKit is added) ===== */
-function setMicBtn(on){$('mic').innerHTML=micSvg(on,18)+' '+(on?'Mic on':'Mic off')}
+function setMicBtn(on){const h=micSvg(on,18)+' '+(on?'Mic on':'Mic off');$('mic').innerHTML=h;const m=$('mic2');if(m)m.innerHTML=h}
 let lk=null,lkJ=null,spk=new Set();
 function voiceLeave(){if(lk)lk.disconnect();lk=null;lkJ=null;stream=null;spk=new Set();document.querySelectorAll('.lka').forEach(e=>e.remove())}
 function voiceJoin(){if(lkJ)return lkJ;let r;
- const wire=()=>{r=new window.LivekitClient.Room();lk=r;r.on('trackSubscribed',(t,pub)=>{if(pub.trackName==='gv'){gv[t.sid]=t.mediaStreamTrack;showLive();return}if(t.kind==='audio'){const e=t.attach();e.className='lka';e.muted=tab==='stream';document.body.append(e)}}).on('trackUnsubscribed',t=>{delete gv[t.sid];t.detach().forEach(e=>e.remove())})
+ const wire=()=>{r=new window.LivekitClient.Room();lk=r;r.on('trackSubscribed',(t,pub)=>{if(pub.trackName==='gv'){gv[t.sid]=t.mediaStreamTrack;showLive();return}if(t.kind==='audio'){const e=t.attach();e.className='lka';e.muted=false;document.body.append(e)}}).on('trackUnsubscribed',t=>{delete gv[t.sid];t.detach().forEach(e=>e.remove())})
  .on('activeSpeakersChanged',a=>{spk=new Set(a.map(p=>p.identity));drawP()}).on('disconnected',()=>{if(lk===r){voiceLeave();if(R){setMicBtn(false);drawP()}}})};
  lkJ=(async()=>{if(!window.LivekitClient)await new Promise((ok,no)=>{const e=document.createElement('script');e.src='https://cdn.jsdelivr.net/npm/livekit-client@2.5.7/dist/livekit-client.umd.js';e.onload=ok;e.onerror=no;document.head.append(e)});if(!R)throw new Error('Left the room');wire();const {data,error}=await sb.functions.invoke('livekit-token',{body:{room_id:rid}});if(error||!data||!data.token)throw new Error('Voice chat is not set up yet');await r.connect(data.url,data.token);if(lk!==r){r.disconnect();throw new Error('Left the room')}})();
  lkJ.catch(()=>{if(!r||lk===r){lk=null;lkJ=null}});return lkJ}
