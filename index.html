@@ -110,7 +110,8 @@ body.inroom #room.on{padding:4px 8px;gap:6px}.rh{font-size:15px}.mav .av{width:3
 #cd{display:none}.rh{position:relative}
 #vnote{position:absolute;right:0;top:50%;transform:translate(130%,-50%);transition:transform .25s;display:flex;align-items:center;gap:6px;background:#000c;border:1px solid var(--b);border-radius:22px;padding:3px 4px 3px 12px;font-size:13px;z-index:20}
 #vnote.show{transform:translate(0,-50%)}#vnote button{width:30px;height:30px;padding:0;border-radius:50%;font-size:14px}
-body.inroom:not(.nov) #vtog,body.t-stream #vtog{display:flex!important}body:not(.t-stream):not(:not(.nov)) #vtog{display:none}#vtog,.stog{z-index:999!important}
+body.inroom:not(.nov) #vtog,body.t-stream #vtog{display:flex!important}#vtog,.stog{z-index:999!important}
+#vtog{display:none!important}body.inroom[data-mode=stream] #vtog,body.inroom.t-stream #vtog,body.inroom:not(.nov) #vtog{display:flex!important}
 </style><link rel="preconnect" href="https://iugikkwzzrmdaotiluxp.supabase.co"><link rel="preconnect" href="https://www.youtube.com"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
 <body><div id="pbg"><div class="img"></div><div class="vig"></div></div>
@@ -229,7 +230,7 @@ async function loadAll(){const [r,p,m,q,b]=await Promise.all([sb.from('rooms').s
  sb.from('playback').select('*').eq('room_id',rid).maybeSingle()]);
  if(r.error)throw new Error(r.error.message);R=r.data;parts=p.data||[];queue=q.data||[];pb=b.data;const mm=parts.find(x=>x.id===me.id);if(mm)me=mm;
  $('msgs').innerHTML='';seen=new Set();lastId=0;(m.data||[]).reverse().forEach(addMsgRow)}
-function buildUI(){tab=null;mode='none';hideV=false;document.body.classList.remove('t-voice','t-stream');document.body.classList.add('nov');$('tv').classList.remove('on');$('ts').classList.remove('on');const pro=R.type==='pro';document.body.classList.toggle('pro',pro);document.body.classList.add('inroom');$('room').classList.add('on');$('room').classList.toggle('pro',pro);
+function buildUI(){tab=null;mode='none';document.body.dataset.mode='none';hideV=false;document.body.classList.remove('t-voice','t-stream');document.body.classList.add('nov');$('tv').classList.remove('on');$('ts').classList.remove('on');const pro=R.type==='pro';document.body.classList.toggle('pro',pro);document.body.classList.add('inroom');$('room').classList.add('on');$('room').classList.toggle('pro',pro);
  $('rt').textContent=look.name||(pro?'Pro Room':'Free Room');applyBg();lw=0;vvFit();const m=isMgr();
  $('hostbar').style.display=m?'':'none';$('guestbar').style.display=m?'none':'';$('qadd').style.display=m?'':'none';$('sk').disabled=!m;$('pp1').style.display=m?'':'none';$('endb').style.display=isHost()?'':'none';
  panTab();setMicBtn(!!stream);drawP();drawQ()}
@@ -279,7 +280,7 @@ function updateBar(){const tv=$('tv'),ts=$('ts');if(!tv)return;ts.style.display=
  if(pw&&mode==='voice'){t='⏹ End Call';c='d'}else if(!(pw&&mode==='none')){if(pres.v===2){t='Leave voice';c='d'}else if(pres.v===1)t='Waiting…';else if(!isStaff())t='🎙 Ask to speak'}
  tv.textContent=t;tv.classList.toggle('d',c==='d');ts.classList.toggle('on',mode==='stream');tv.classList.toggle('on',pres.v===2||mode==='voice');const g=$('vtog');if(g)g.textContent=hideV?'›':'‹'}
 function voiceAction(){if(!R)return;const pw=hasPower();if(pw&&mode==='voice')return endCall();if(pw&&mode==='none')return setTab('voice');if(mode==='none')return toast('The host has not started a voice chat yet');voiceBtn()}
-function applyMode(m){const was=mode;mode=m;hideV=false;if(m==='voice'&&was!=='voice'&&hasPower()){pres.v=2;pres.t=Date.now();trackPres()}applyTab(m==='none'?null:m)}
+function applyMode(m){const was=mode;mode=m;document.body.dataset.mode=m;hideV=false;if(m==='voice'&&was!=='voice'&&hasPower()){pres.v=2;pres.t=Date.now();trackPres()}applyTab(m==='none'?null:m)}
 async function loadMode(){if(!R)return;const {data}=await sb.rpc('get_mode',{p_room:rid});if(data&&data!==mode)applyMode(data)}
 async function setTab(t){if(!isStaff())return;if(!hasPower())return toast('Only the host can do this while the host is in the room');
  const m=mode===t?'none':t;try{await rpc('set_mode',{p_room:rid,p_mode:m})}catch(e){return toast(e.message)}ping_('mode');applyMode(m)}
@@ -480,7 +481,8 @@ function voiceJoin(){if(lkJ)return lkJ;let r;
  lkJ=(async()=>{if(!window.LivekitClient)await new Promise((ok,no)=>{const e=document.createElement('script');e.src='https://cdn.jsdelivr.net/npm/livekit-client@2.5.7/dist/livekit-client.umd.js';e.onload=ok;e.onerror=no;document.head.append(e)});if(!R)throw new Error('Left the room');wire();const {data,error}=await sb.functions.invoke('livekit-token',{body:{room_id:rid}});if(error||!data||!data.token)throw new Error('Voice chat is not set up yet');await r.connect(data.url,data.token);if(lk!==r){r.disconnect();throw new Error('Left the room')}})();
  lkJ.catch(()=>{if(!r||lk===r){lk=null;lkJ=null}});return lkJ}
 document.addEventListener('pointerdown',()=>{if(lk&&!lk.canPlaybackAudio)lk.startAudio()});
-async function toggleMic(){if(pres.v!==2)return toast('Join the voice chat first');try{await voiceJoin();const on=!stream;await lk.localParticipant.setMicrophoneEnabled(on);stream=on||null;setMicBtn(on);pres.m=on?1:0;trackPres();drawP();rpc('set_mic',{p_room:rid,p_on:on}).catch(()=>{})}catch(e){toast(e.name==='NotAllowedError'?'Allow the microphone for this site in your browser settings.':e.message)}}
+async function micTo(on){try{await lk.localParticipant.setMicrophoneEnabled(on)}catch(e){if(!on||!/time|server|connect/i.test(e.message||''))throw e;voiceLeave();await voiceJoin();await lk.localParticipant.setMicrophoneEnabled(true)}}
+async function toggleMic(){if(pres.v!==2)return toast('Join the voice chat first');try{await voiceJoin();const on=!stream;await micTo(on);stream=on||null;setMicBtn(on);pres.m=on?1:0;trackPres();drawP();rpc('set_mic',{p_room:rid,p_on:on}).catch(()=>{})}catch(e){toast(/time|server|connect/i.test(e.message||'')?'The voice connection is weak. Try another network (Wi-Fi or mobile data) and tap the mic again.':e.name==='NotAllowedError'?'Allow the microphone for this site in your browser settings.':e.message)}}
 
 /* ===== profile picture and background (Pro rooms) ===== */
 function img2(f,max,sq,cb){const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{const c=document.createElement('canvas'),x=c.getContext('2d');if(sq){c.width=c.height=max;const s=Math.min(i.width,i.height);x.drawImage(i,(i.width-s)/2,(i.height-s)/2,s,s,0,0,max,max)}else{const k=Math.min(1,max/Math.max(i.width,i.height));c.width=i.width*k;c.height=i.height*k;x.drawImage(i,0,0,c.width,c.height)}cb(c.toDataURL('image/jpeg',.82))};i.onerror=()=>toast('Could not read that image');i.src=r.result};r.readAsDataURL(f)}
