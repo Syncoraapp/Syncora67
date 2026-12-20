@@ -228,6 +228,7 @@ function buildUI(){tab=null;mode='none';document.body.dataset.mode='none';hideV=
 function subscribe(){subd=false;pres={v:0,m:0,t:0};vmem={};vreq={};offAt={};online=new Set();presOK=false;const f='room_id=eq.'+rid;ch=sb.channel('room-'+rid)
  .on('presence',{event:'sync'},readPres)
  .on('broadcast',{event:'vs'},p=>{const x=p.payload;if(!x||!x.pid||x.pid===me.id||!parts.some(q=>q.id===x.pid))return;if(x.v===2)vmem[x.pid]={t:x.t||0,m:x.m,off:false};else delete vmem[x.pid];if(x.v===1)vreq[x.pid]=1;else delete vreq[x.pid];if(x.bye){offAt[x.pid]=0;online.delete(x.pid)}drawP()})
+ .on('broadcast',{event:'vready'},()=>{if(vready)vready()})
  .on('broadcast',{event:'mode'},()=>loadMode()).on('broadcast',{event:'vok'},p=>{const x=p.payload;if(!x||x.to!==me.id||pres.v!==1)return;const by=parts.find(q=>q.id===x.by);if(!by||!['host','cohost'].includes(by.role))return;pres.v=2;pres.t=Date.now();trackPres();toast('You joined the voice chat');drawV()})
  .on('broadcast',{event:'vno'},p=>{const x=p.payload;if(!x||x.to!==me.id||!pres.v)return;toast(pres.v===2?'You were removed from the voice chat':'The host did not allow it');leaveVoice()})
  .on('postgres_changes',{event:'*',schema:'public',table:'participants',filter:f},()=>refreshParts())
@@ -356,12 +357,14 @@ function playFile(id,auto){clearInterval(ping);endFired=false;heard=true;live=tr
  v.onplaying=()=>{if(local[id]&&!done[id]&&!v.dataset.cast){v.dataset.cast=1;startCast(v,id)}};v.onloadedmetadata=()=>{if(v.srcObject)return;pendingSync=false;ytD=v.duration;if(pb&&pb.video_id===id)syncTo();else if(auto)yc('playVideo')};
  v.onended=()=>{if(!v.srcObject&&isMgr())ended()};v.onclick=()=>{if(v.muted)v.muted=false;else ytToggle()};let tries=0;v.onerror=()=>{if(local[id]||v.srcObject)return;if(++tries>150)return toast('This video cannot be played');v.dataset.wait=1;v.dataset.u=v.dataset.u||v.src.split('?')[0];showLive();setTimeout(()=>{if(v.isConnected&&v.dataset.wait&&!v.srcObject)v.src=v.dataset.u+'?t='+Date.now()},4000)};
  if(id.startsWith('__g')&&!local[id]){const w=document.createElement('div');w.className='setup';w.textContent='Connecting to the host’s video…';
-  const off=()=>{w.style.display='none'};const iv=setInterval(()=>{if(!w.isConnected){clearInterval(iv);return}const n=lk&&lk.remoteParticipants?lk.remoteParticipants.size:0;w.innerHTML='Connecting to the host’s video…<br><small>voice service: '+(lk?lk.state:'not connected')+' · others in room: '+n+' · video tracks: '+Object.keys(gv).length+'</small>'},1000);v.addEventListener('playing',off);v.addEventListener('canplay',off);v.onerror=()=>toast('This video cannot play on this phone. Ask the host for an MP4 (H.264) video.');$('pl').innerHTML='';$('pl').append(v,w)}else{$('pl').innerHTML='';$('pl').append(v)}}
+  const off=()=>{w.style.display='none'};const iv=setInterval(()=>{if(!w.isConnected){clearInterval(iv);return}const n=lk&&lk.remoteParticipants?lk.remoteParticipants.size:0;w.innerHTML='Connecting to the host’s video…<br><small>voice service: '+(lk?lk.state:'not connected')+' · others in room: '+n+' · video tracks: '+Object.keys(gv).length+'</small>'},1000);v.addEventListener('playing',off);const rdy=()=>{if(ch)ch.send({type:'broadcast',event:'vready',payload:{}})};v.addEventListener('loadeddata',rdy);v.addEventListener('playing',rdy);v.addEventListener('canplay',off);v.onerror=()=>toast('This video cannot play on this phone. Ask the host for an MP4 (H.264) video.');$('pl').innerHTML='';$('pl').append(v,w)}else{$('pl').innerHTML='';$('pl').append(v)}}
 async function r2(body){const {data,error}=await sb.functions.invoke('r2-url',{body});return error?null:data}
 const local={},done={};let gv={},cast=[];
 function stopCast(){cast.forEach(t=>{if(lk)lk.localParticipant.unpublishTrack(t).catch(()=>{})});cast=[]}
+let vready=null;
+async function holdForViewers(v){if(v.dataset.held)return;v.dataset.held=1;if(online.size<2)return;v.pause();v.currentTime=0;toast('Waiting for friends to load the video…');await new Promise(r=>{vready=r;setTimeout(r,8000)});vready=null;v.currentTime=0;v.play().catch(()=>{});sendPb(true,0)}
 async function startCast(v,id){try{if(!v.captureStream&&!v.mozCaptureStream)throw new Error('this browser cannot stream a gallery video');await voiceReady();if(!v.isConnected||done[id])return;stopCast();const st=v.captureStream?v.captureStream():v.mozCaptureStream();
- for(const t of st.getTracks()){cast.push(t);await lk.localParticipant.publishTrack(t,{name:'gv',source:t.kind==='video'?'screen_share':'screen_share_audio'})}}catch(e){v.dataset.cast='';toast('Live stream problem: '+String(e.message||e).slice(0,100)+'. Tap play again to retry.')}}
+ for(const t of st.getTracks()){cast.push(t);await lk.localParticipant.publishTrack(t,{name:'gv',source:t.kind==='video'?'screen_share':'screen_share_audio',simulcast:false,videoEncoding:{maxBitrate:3000000,maxFramerate:30},degradationPreference:'maintain-framerate',audioPreset:{maxBitrate:128000},dtx:false})}await holdForViewers(v)}catch(e){v.dataset.cast='';toast('Live stream problem: '+String(e.message||e).slice(0,100)+'. Tap play again to retry.')}}
 function showLive(){const v=$('vf'),t=Object.values(gv);if(!v||!v.dataset.wait||!t.length)return;v.srcObject=new MediaStream(t);v.play().catch(()=>{v.muted=true;v.play().then(()=>showSound()).catch(()=>{})})}
 function fileReady(id){const v=$('vf');if(!v||local[id]||v.dataset.id!==id||!v.dataset.u)return;v.srcObject=null;delete v.dataset.wait;v.src=v.dataset.u+'?t='+Date.now()}
 const PIECE=2097152;
@@ -391,16 +394,16 @@ let lastTick=0,lastJump=0,seekDrag=false,hiddenAt=0;
 setInterval(()=>{if(!R||!ch||!isMgr()||vhold||document.hidden||(ytS!==1&&ytS!==2)||Date.now()-lastApplied<3000)return;const v=$('vf');ch.send({type:'broadcast',event:'tick',payload:{id:curVid,t:v?v.currentTime:ytT,p:ytS===1}})},1000);
 function syncChip(ok){const n=document.querySelector('#guestbar .note');if(n)n.textContent='Only the host controls playback · '+(ok?'✓ In sync':'Syncing…')}
 function onTick(x){if(!R||isMgr()||vhold||document.hidden||!x||x.id!==curVid||typeof x.t!=='number')return;lastTick=Date.now();const v=$('vf'),t=x.t+(x.p?.15:0);
- if(v){if(x.p&&v.paused)v.play().catch(()=>{v.muted=true;v.play().catch(()=>{})});if(!x.p&&!v.paused)v.pause();if(v.seeking||v.readyState<2)return syncChip(false);const d=t-v.currentTime;
+ if(v&&v.srcObject)return;if(v){if(x.p&&v.paused)v.play().catch(()=>{v.muted=true;v.play().catch(()=>{})});if(!x.p&&!v.paused)v.pause();if(v.seeking||v.readyState<2)return syncChip(false);const d=t-v.currentTime;
   if(Math.abs(d)>(x.p?1:.4)&&Date.now()-lastJump>2500){lastJump=Date.now();v.currentTime=t+(x.p?.3:0);v.playbackRate=1;syncChip(false)}else{v.playbackRate=x.p&&Math.abs(d)>.12?1+Math.max(-.1,Math.min(.1,d*.3)):1;syncChip(Math.abs(d)<.5)}}
  else{const d=t-ytT;if(!x.p&&ytS===1)yc('pauseVideo');if(x.p&&ytS!==1&&ytS!==3)yc('playVideo');if(Math.abs(d)>.8&&Date.now()-lastJump>3000){lastJump=Date.now();yc('seekTo',[t,true]);syncChip(false)}else syncChip(Math.abs(d)<.8)}}
 function stopPlayer(){const v=$('vf');if(v){v.pause();v.removeAttribute('src');v.load()}live=false;ytS=-1;ytT=ytD=0;$('pl').innerHTML='<p class="note" style="margin:auto">Video removed</p>';seekUI()}
 // phones can blank the YouTube player in the background, so reload it on return
 document.addEventListener('visibilitychange',()=>{if(document.hidden){hiddenAt=Date.now();return}if(R&&$('yf')&&Date.now()-hiddenAt>2000){curVid=null;lastSent=0;newPb()}});
-function driftCheck(){if(vhold||Date.now()-lastTick<3000)return;if(!pb||!pb.video_id||!heard||Date.now()-lastApplied<2500)return;const t=target();if(Math.abs(ytT-t)>2.5||(pb.playing&&ytS!==1&&ytS!==3)||(!pb.playing&&ytS===1))syncTo()}
+function driftCheck(){const lv=$('vf');if(vhold||(lv&&lv.srcObject)||Date.now()-lastTick<3000)return;if(!pb||!pb.video_id||!heard||Date.now()-lastApplied<2500)return;const t=target();if(Math.abs(ytT-t)>2.5||(pb.playing&&ytS!==1&&ytS!==3)||(!pb.playing&&ytS===1))syncTo()}
 function applyPb(){if(!pb||!pb.video_id)return;
  if(pb.video_id!==curVid){curVid=pb.video_id;lastApplied=Date.now();pendingSync=true;playYT(pb.video_id,pb.playing);return}
- if(isMgr()&&Date.now()-lastSent<3000)return;driftCheck()}
+ if(isMgr())return;driftCheck()}
 async function ended(){if(endFired)return;endFired=true;live=false;if(!isMgr())return;sendPb(false,0)}
 function ytToggle(){if(!isMgr())return;const play=ytS!==1;yc(play?'playVideo':'pauseVideo');sendPb(play,ytT)}
 function ytSeek(v){if(!isMgr()||!ytD)return;const t=v/1000*ytD;yc('seekTo',[t,true]);ytT=t;seekUI();sendPb(ytS===1,t)}
@@ -458,10 +461,10 @@ function voiceJoin(){if(lkJ)return lkJ;let r;
 document.addEventListener('pointerdown',()=>{if(lk&&!lk.canPlaybackAudio)lk.startAudio()});
 async function voiceReady(){let err;for(let i=0;i<3;i++){try{await voiceJoin();if(lk&&lk.state==='connected')return}catch(e){err=e;lkJ=null}await new Promise(r=>setTimeout(r,900*(i+1)))}throw err||new Error('Could not reach the voice service')}
 async function micTo(on){const mc={echoCancellation:true,noiseSuppression:true,autoGainControl:true};try{await lk.localParticipant.setMicrophoneEnabled(on,on?mc:undefined)}catch(e){if(!on||!/time|server|connect/i.test(e.message||''))throw e;voiceLeave();await voiceReady();await lk.localParticipant.setMicrophoneEnabled(true,mc)}}
-async function toggleMic(){if(!R)return;const on=!stream;if(on&&mode==='stream'&&ytS===1)return toast('Pause the video to talk');
+async function toggleMic(){if(!R)return;const on=!stream;
  const tv0=$('tv');if(tv0)tv0.textContent='🎙 Connecting…';try{await voiceReady();await micTo(on);stream=on||null;pres.m=on?1:0;trackPres();rpc('set_mic',{p_room:rid,p_on:on}).catch(()=>{});drawP();updateBar()}
  catch(e){updateBar();toast(e.name==='NotAllowedError'?'Allow the microphone for this site in your browser settings.':'Voice problem: '+String(e.message||e).slice(0,110))}}
-setInterval(()=>{if(stream&&mode==='stream'&&ytS===1){toggleMic();toast('Mic is muted while the video plays')}},2000);
+
 
 /* ===== profile picture and background (Pro rooms) ===== */
 function img2(f,max,sq,cb){const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{const c=document.createElement('canvas'),x=c.getContext('2d');if(sq){c.width=c.height=max;const s=Math.min(i.width,i.height);x.drawImage(i,(i.width-s)/2,(i.height-s)/2,s,s,0,0,max,max)}else{const k=Math.min(1,max/Math.max(i.width,i.height));c.width=i.width*k;c.height=i.height*k;x.drawImage(i,0,0,c.width,c.height)}cb(c.toDataURL('image/jpeg',.82))};i.onerror=()=>toast('Could not read that image');i.src=r.result};r.readAsDataURL(f)}
